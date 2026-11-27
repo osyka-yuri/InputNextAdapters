@@ -678,13 +678,17 @@ void NativeOwnerPipeline::publish_main_observation(const PendingObservation& obs
         return;
     }
     const auto player_address = services_.current_player_address();
-    auto* player = reinterpret_cast<RE::PlayerCharacter*>(player_address);
-    const bool player_matches = player != nullptr && reinterpret_cast<std::uintptr_t>(player) ==
-                                                         native_observation.player_address;
+    const bool player_matches =
+        player_address != 0U && player_address == native_observation.player_address;
     const bool subscribe = player_matches && native_observation.value.mode == Mode::gameplay &&
                            (native_observation.value.power_armor || step_events_enabled_);
+    RE::PlayerCharacter* player{};
+    if (subscribe) {
+        // NOLINTNEXTLINE(performance-no-int-to-ptr) - Borrowed live actor address after identity match.
+        player = reinterpret_cast<RE::PlayerCharacter*>(player_address);
+    }
 
-    static_cast<void>(animation_subscription_.refresh(subscribe ? player : nullptr, subscribe));
+    static_cast<void>(animation_subscription_.refresh(player, subscribe));
     report_animation_subscription();
     {
         std::scoped_lock lock(inbox_mutex_);

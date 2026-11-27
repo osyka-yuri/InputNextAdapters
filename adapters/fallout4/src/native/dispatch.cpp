@@ -94,6 +94,7 @@ struct ProductionDispatchPlatform {
     [[nodiscard]] static bool flush_instruction_cache(std::uintptr_t address,
         std::size_t size) noexcept {
         return FlushInstructionCache(GetCurrentProcess(),
+                   // NOLINTNEXTLINE(performance-no-int-to-ptr) - FlushInstructionCache requires a pointer.
                    reinterpret_cast<const void*>(address),
                    size) != FALSE;
     }

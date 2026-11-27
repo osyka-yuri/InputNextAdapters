@@ -34,7 +34,7 @@ const RE::BSFixedString& empty_remap_event_argument() {
     return *value;
 }
 
-[[maybe_unused]] RE::ControlMap* fixture_control_map_address() noexcept {
+RE::ControlMap* fixture_control_map_address() noexcept {
     static std::byte storage{};
     return reinterpret_cast<RE::ControlMap*>(std::addressof(storage));
 }
@@ -213,7 +213,7 @@ TEST_CASE("fallout4.native_dispatch.production_main_relay_remap_gateway",
         "host fixture flushes the original remap continuation stub");
     ui_capture_test::set_remap_original(
         reinterpret_cast<RemapOriginal>(page + (layout.remap_gateway - address)));
-    auto* control_map = reinterpret_cast<RE::ControlMap*>(std::uintptr_t{0x1000U});
+    auto* control_map = fixture_control_map_address();
     const auto& event_name = empty_remap_event_argument();
     check(ui_capture_test::invoke_remap(control_map, event_name, RE::INPUT_DEVICE::kGamepad, 7),
         "production RemapButton wrapper returns the result from its emitted original gateway");
