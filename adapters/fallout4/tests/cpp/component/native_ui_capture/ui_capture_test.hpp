@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <span>
 
 namespace fallout4_adapter::native::ui_capture_test {
 using ExitClobber = void (*)();
@@ -28,13 +29,14 @@ void release_process_lock(RE::BSSpinLock* lock,
 [[nodiscard]] bool try_read_count(volatile std::uint32_t* count) noexcept;
 void release_read_count(volatile std::uint32_t* count,
     void (*on_failure)() noexcept = nullptr) noexcept;
-[[nodiscard]] bool project_static_fields(std::uintptr_t image,
+[[nodiscard]] bool project_static_fields(std::span<const std::byte> image,
     UiStaticOffsets offsets,
     UiStaticFields& fields) noexcept;
 [[nodiscard]] bool static_fields_eligible(std::uintptr_t image,
     const UiStaticFields& fields) noexcept;
-[[nodiscard]] bool
-eligible(std::uintptr_t image, UiStaticOffsets offsets, std::uint64_t expected_generation) noexcept;
+[[nodiscard]] bool eligible(std::span<const std::byte> image,
+    UiStaticOffsets offsets,
+    std::uint64_t expected_generation) noexcept;
 [[nodiscard]] std::uintptr_t interceptor_address() noexcept;
 [[nodiscard]] std::uint64_t invoke(std::uint8_t original_cl, std::uint64_t entry_rax);
 [[nodiscard]] bool invoke_remap(RE::ControlMap* control_map,

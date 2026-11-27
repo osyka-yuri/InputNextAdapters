@@ -52,7 +52,7 @@ add_library(InputNextFallout4 SHARED
     src/native/led_bindings.cpp
     src/native/ui_capture.cpp
 )
-target_include_directories(InputNextFallout4 PRIVATE src)
+target_include_directories(InputNextFallout4 PRIVATE src "${CMAKE_CURRENT_SOURCE_DIR}/..")
 
 target_link_libraries(InputNextFallout4 PRIVATE
     fallout4_config

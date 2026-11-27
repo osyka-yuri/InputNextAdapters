@@ -113,7 +113,7 @@ TEST_CASE("fallout4.native_ui_capture.ui_remap_concurrent_forwarding",
     }
     ProductionFenceFixture fixture{};
     fixture.initialize_state();
-    check(!ui_capture_test::eligible(fixture.image, fixture_static_offsets, 200),
+    check(!ui_capture_test::eligible(fixture.static_fields_bytes(), fixture_static_offsets, 200),
         "the actual capture eligibility tuple rejects the old generation during remapping");
     release_remap.store(true, std::memory_order_release);
     first.join();

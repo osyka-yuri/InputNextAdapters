@@ -230,8 +230,12 @@ struct ProductionFenceFixture {
         return false;
     }
 
+    [[nodiscard]] std::span<const std::byte> static_fields_bytes() const noexcept {
+        return locks.static_fields;
+    }
+
     [[nodiscard]] bool eligible() const noexcept {
-        return ui_capture_test::eligible(image, fixture_static_offsets, generation);
+        return ui_capture_test::eligible(static_fields_bytes(), fixture_static_offsets, generation);
     }
 
     void release(UiCaptureFence fence) noexcept {

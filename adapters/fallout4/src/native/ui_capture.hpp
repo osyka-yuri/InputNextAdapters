@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <span>
 #include <utility>
 
 namespace fallout4_adapter::native {
@@ -192,7 +193,7 @@ void release_process_lock(RE::BSSpinLock* lock,
 [[nodiscard]] bool try_read_count(volatile std::uint32_t* count) noexcept;
 void release_read_count(volatile std::uint32_t* count,
     void (*on_failure)() noexcept = nullptr) noexcept;
-[[nodiscard]] bool project_ui_static_fields(std::uintptr_t image,
+[[nodiscard]] bool project_ui_static_fields(std::span<const std::byte> image,
     UiStaticOffsets offsets,
     UiStaticFields& fields) noexcept;
 [[nodiscard]] bool ui_static_fields_eligible(std::uintptr_t image,

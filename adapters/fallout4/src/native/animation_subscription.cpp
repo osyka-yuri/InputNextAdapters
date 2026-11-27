@@ -31,24 +31,14 @@ static_assert(offsetof(RE::BSAnimationGraphManager, updateLock) == 0xC8);
 static_assert(offsetof(RE::BSAnimationGraphManager, activeGraph) == 0xD8);
 
 template <std::size_t Size>
-[[nodiscard]] bool matches(const std::byte* image,
-    std::uintptr_t rva,
-    const std::array<std::uint8_t, Size>& bytes,
-    std::size_t image_size) noexcept {
-    return rva <= image_size && Size <= image_size - rva &&
-           std::memcmp(image + rva, bytes.data(), bytes.size()) == 0;
+[[nodiscard]] bool matches(std::uintptr_t rva,
+    const std::array<std::uint8_t, Size>& bytes) noexcept {
+    const void* const code = checked_code_pointer(rva, static_cast<std::uint32_t>(Size));
+    return code && std::memcmp(code, bytes.data(), bytes.size()) == 0;
 }
 
 [[nodiscard]] bool animation_layout_available() noexcept {
     static const bool available = [] {
-        const auto base = checked_image_base();
-        const auto image_size = checked_image_size();
-        if (base == 0 || image_size == 0) {
-            return false;
-        }
-
-        const auto* image = reinterpret_cast<const std::byte*>(base);
-
         constexpr std::array<std::uint8_t, 4> acquire{0xF0, 0xFF, 0x40, 0x08};
         constexpr std::array<std::uint8_t, 25> release{
             0xB8,
@@ -79,9 +69,9 @@ template <std::size_t Size>
         };
         constexpr std::array<std::uint8_t, 9>
             source_offset{0x48, 0x83, 0xC1, 0x68, 0xE8, 0x3D, 0x15, 0x00, 0x00};
-        const bool matched = matches(image, graph_reference_acquire_rva, acquire, image_size) &&
-                             matches(image, graph_reference_release_rva, release, image_size) &&
-                             matches(image, animation_source_rva, source_offset, image_size);
+        const bool matched = matches(graph_reference_acquire_rva, acquire) &&
+                             matches(graph_reference_release_rva, release) &&
+                             matches(animation_source_rva, source_offset);
         if (!matched) {
             log_warn("Fallout 4 animation graph instruction signatures did not match; "
                      "compatibility not confirmed.");

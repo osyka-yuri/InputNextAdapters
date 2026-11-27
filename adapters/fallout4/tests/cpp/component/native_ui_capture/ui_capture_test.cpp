@@ -8,9 +8,11 @@
 #include <RE/I/INPUT_DEVICE.h>
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <mutex>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -195,7 +197,7 @@ void release_read_count(volatile std::uint32_t* count, void (*on_failure)() noex
     native::release_read_count(count, on_failure);
 }
 
-bool project_static_fields(std::uintptr_t image,
+bool project_static_fields(std::span<const std::byte> image,
     UiStaticOffsets offsets,
     UiStaticFields& fields) noexcept {
     return native::project_ui_static_fields(image, offsets, fields);
@@ -205,12 +207,13 @@ bool static_fields_eligible(std::uintptr_t image, const UiStaticFields& fields) 
     return native::ui_static_fields_eligible(image, fields);
 }
 
-bool eligible(std::uintptr_t image,
+bool eligible(std::span<const std::byte> image,
     UiStaticOffsets offsets,
     std::uint64_t expected_generation) noexcept {
     UiStaticFields fields{};
     const auto pipeline = active_pipeline_shared();
-    return project_ui_static_fields(image, offsets, fields) && capture_eligible(image,
+    const auto image_base = reinterpret_cast<std::uintptr_t>(image.data());
+    return project_ui_static_fields(image, offsets, fields) && capture_eligible(image_base,
                                                                    fields,
                                                                    expected_generation,
                                                                    pipeline->generation(),

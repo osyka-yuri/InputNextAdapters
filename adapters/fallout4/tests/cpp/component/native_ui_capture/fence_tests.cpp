@@ -13,7 +13,10 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
+#include <limits>
 #include <memory>
+#include <span>
 #include <stop_token>
 #include <thread>
 #include <vector>
@@ -29,32 +32,137 @@ TEST_CASE("fallout4.native_ui_capture.ui_capture_static_projection",
     fixture.generation = 100;
     fixture.initialize_state();
     UiStaticFields projected{};
-    check(ui_capture_test::project_static_fields(fixture.image, fixture_static_offsets, projected),
+    check(ui_capture_test::project_static_fields(fixture.static_fields_bytes(),
+              fixture_static_offsets,
+              projected),
         "production static-field projection reads the owned raw fixture");
     check(ui_capture_test::static_fields_eligible(fixture.image, projected),
         "production static eligibility accepts exact slot, state zero, shutdown zero, and running "
         "one");
-    check(ui_capture_test::eligible(fixture.image, fixture_static_offsets, 100),
+    check(ui_capture_test::eligible(fixture.static_fields_bytes(), fixture_static_offsets, 100),
         "current quiescent production tuple is eligible");
-    check(!ui_capture_test::eligible(fixture.image, fixture_static_offsets, 101),
+    check(!ui_capture_test::eligible(fixture.static_fields_bytes(), fixture_static_offsets, 101),
         "stale expected generation is rejected");
 
     fixture.initialize_state({.state = 2});
-    check(!ui_capture_test::eligible(fixture.image, fixture_static_offsets, 100),
+    check(!ui_capture_test::eligible(fixture.static_fields_bytes(), fixture_static_offsets, 100),
         "startup stale completion state two is rejected");
     fixture.initialize_state({.state = 1});
-    check(!ui_capture_test::eligible(fixture.image, fixture_static_offsets, 100),
+    check(!ui_capture_test::eligible(fixture.static_fields_bytes(), fixture_static_offsets, 100),
         "state one is rejected while the startup worker has not reached the completed state");
     fixture.initialize_state({.state = 0, .shutdown = 1, .running = 0});
-    check(!ui_capture_test::eligible(fixture.image, fixture_static_offsets, 100),
+    check(!ui_capture_test::eligible(fixture.static_fields_bytes(), fixture_static_offsets, 100),
         "shutdown and stopped worker state are rejected");
     fixture.initialize_state({.state = 0, .shutdown = 0, .running = 1});
     ui_capture_test::set_in_flight(1);
-    check(!ui_capture_test::eligible(fixture.image, fixture_static_offsets, 100),
+    check(!ui_capture_test::eligible(fixture.static_fields_bytes(), fixture_static_offsets, 100),
         "an active helper blocks scalar eligibility");
     ui_capture_test::set_in_flight(0);
-    check(ui_capture_test::eligible(fixture.image, fixture_static_offsets, 100),
+    check(ui_capture_test::eligible(fixture.static_fields_bytes(), fixture_static_offsets, 100),
         "reinitialized static state reopens only the current generation");
+}
+
+TEST_CASE("fallout4.native_ui_capture.ui_capture_static_projection_boundaries",
+    "[component][fallout4][native_ui_capture]") {
+    constexpr std::size_t packed_size =
+        sizeof(std::uintptr_t) + sizeof(std::uint32_t) + (sizeof(std::uint8_t) * 2U);
+    std::array<std::byte, packed_size> buffer{};
+    constexpr std::uintptr_t expected_slot = 0x123456789ABCDEF0ULL;
+    constexpr std::uint32_t expected_state = 0x55AA33CCU;
+    constexpr std::uint8_t expected_shutdown = 0x12U;
+    constexpr std::uint8_t expected_running = 0x34U;
+    std::memcpy(buffer.data(), &expected_slot, sizeof(expected_slot));
+    std::memcpy(buffer.data() + sizeof(expected_slot), &expected_state, sizeof(expected_state));
+    std::memcpy(buffer.data() + sizeof(expected_slot) + sizeof(expected_state),
+        &expected_shutdown,
+        sizeof(expected_shutdown));
+    std::memcpy(buffer.data() + sizeof(expected_slot) + sizeof(expected_state) +
+                    sizeof(expected_shutdown),
+        &expected_running,
+        sizeof(expected_running));
+
+    constexpr UiStaticOffsets packed_offsets{
+        .manager_slot = 0U,
+        .state = sizeof(std::uintptr_t),
+        .shutdown = sizeof(std::uintptr_t) + sizeof(std::uint32_t),
+        .running = packed_size - sizeof(std::uint8_t),
+    };
+
+    const auto seed_nonzero = [] noexcept {
+        return UiStaticFields{
+            .manager_slot = 1U,
+            .state = 2U,
+            .shutdown = 3U,
+            .running = 4U,
+        };
+    };
+    const auto clears_fields = [](const UiStaticFields& fields) noexcept {
+        return fields.manager_slot == 0U && fields.state == 0U && fields.shutdown == 0U &&
+               fields.running == 0U;
+    };
+
+    auto fields = seed_nonzero();
+    check(!ui_capture_test::project_static_fields(std::span<const std::byte>{},
+              packed_offsets,
+              fields) &&
+              clears_fields(fields),
+        "empty image span is rejected and clears projected fields");
+
+    fields = seed_nonzero();
+    auto out_of_range = packed_offsets;
+    out_of_range.manager_slot = buffer.size();
+    check(!ui_capture_test::project_static_fields(buffer, out_of_range, fields) &&
+              clears_fields(fields),
+        "RVA at image end is rejected as out of bounds");
+
+    fields = seed_nonzero();
+    auto partial_slot = packed_offsets;
+    partial_slot.manager_slot = buffer.size() - sizeof(std::uintptr_t) + 1U;
+    check(!ui_capture_test::project_static_fields(buffer, partial_slot, fields) &&
+              clears_fields(fields),
+        "slot extending partially past image end is rejected");
+
+    fields = seed_nonzero();
+    auto partial_state = packed_offsets;
+    partial_state.state = buffer.size() - sizeof(std::uint32_t) + 1U;
+    check(!ui_capture_test::project_static_fields(buffer, partial_state, fields) &&
+              clears_fields(fields),
+        "32-bit state extending partially past image end is rejected");
+
+    fields = seed_nonzero();
+    auto max_rva = packed_offsets;
+    max_rva.state = std::numeric_limits<std::uintptr_t>::max();
+    check(!ui_capture_test::project_static_fields(buffer, max_rva, fields) && clears_fields(fields),
+        "UINTPTR_MAX field offset is rejected without addition wraparound");
+
+    fields = {};
+    check(ui_capture_test::project_static_fields(buffer, packed_offsets, fields) &&
+              fields.manager_slot == expected_slot && fields.state == expected_state &&
+              fields.shutdown == expected_shutdown && fields.running == expected_running,
+        "field ending exactly on the image boundary is projected accurately");
+
+    std::array<std::byte, packed_size> reversed_buffer{};
+    std::memcpy(reversed_buffer.data(), &expected_state, sizeof(expected_state));
+    std::memcpy(reversed_buffer.data() + sizeof(expected_state),
+        &expected_shutdown,
+        sizeof(expected_shutdown));
+    std::memcpy(reversed_buffer.data() + sizeof(expected_state) + sizeof(expected_shutdown),
+        &expected_running,
+        sizeof(expected_running));
+    std::memcpy(reversed_buffer.data() + packed_size - sizeof(expected_slot),
+        &expected_slot,
+        sizeof(expected_slot));
+    constexpr UiStaticOffsets slot_at_end_offsets{
+        .manager_slot = packed_size - sizeof(std::uintptr_t),
+        .state = 0U,
+        .shutdown = sizeof(std::uint32_t),
+        .running = sizeof(std::uint32_t) + sizeof(std::uint8_t),
+    };
+    fields = {};
+    check(ui_capture_test::project_static_fields(reversed_buffer, slot_at_end_offsets, fields) &&
+              fields.manager_slot == expected_slot && fields.state == expected_state &&
+              fields.shutdown == expected_shutdown && fields.running == expected_running,
+        "multi-byte manager_slot ending exactly on image boundary is projected accurately");
 }
 
 TEST_CASE("fallout4.native_ui_capture.ui_capture_native_lockwords",
@@ -720,20 +828,23 @@ TEST_CASE("fallout4.native_ui_capture.ui_close_capture_without_gate_under_held_g
         +[](std::uint8_t, std::uint64_t entry_rax) noexcept { return entry_rax ^ callback_xor; });
 
     ScopedTransitionGate gate{ui_capture_test::try_gate()};
-    check(ui_capture_test::generation() == 100U && !ui_capture_test::closed() &&
-              ui_capture_test::eligible(fixture.image, fixture_static_offsets, 100U),
+    check(
+        ui_capture_test::generation() == 100U && !ui_capture_test::closed() &&
+            ui_capture_test::eligible(fixture.static_fields_bytes(), fixture_static_offsets, 100U),
         "transition gate is acquired for an open capture generation");
 
     ui_capture_test::close_capture_without_gate();
-    check(ui_capture_test::closed() && ui_capture_test::generation() == 0U &&
-              !ui_capture_test::eligible(fixture.image, fixture_static_offsets, 100U),
+    check(
+        ui_capture_test::closed() && ui_capture_test::generation() == 0U &&
+            !ui_capture_test::eligible(fixture.static_fields_bytes(), fixture_static_offsets, 100U),
         "emergency capture closure succeeds while transition_gate is held exclusively without "
         "deadlocking on SRWLOCK");
     gate.release();
 
     ScopedTransitionGate relock{ui_capture_test::try_gate()};
-    check(ui_capture_test::closed() && ui_capture_test::generation() == 0U &&
-              !ui_capture_test::eligible(fixture.image, fixture_static_offsets, 100U),
+    check(
+        ui_capture_test::closed() && ui_capture_test::generation() == 0U &&
+            !ui_capture_test::eligible(fixture.static_fields_bytes(), fixture_static_offsets, 100U),
         "outer gate remains unlockable/reacquirable while capture stays closed");
     relock.release();
 

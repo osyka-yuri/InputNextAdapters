@@ -17,7 +17,6 @@
 #    undef ERROR
 #endif
 
-#include <algorithm>
 #include <array>
 #include <atomic>
 #include <bit>
@@ -25,6 +24,7 @@
 #include <cstdint>
 #include <cstring>
 #include <memory>
+#include <span>
 #include <type_traits>
 #include <utility>
 
@@ -49,11 +49,14 @@ struct UiInterns {
     return interns;
 }
 
-[[nodiscard]] bool load_bytes(const void* address, void* destination, std::size_t size) noexcept {
-    if (!address || !destination || size == 0) {
+template <class Value>
+[[nodiscard]] bool load_field_at(std::span<const std::byte> image,
+    std::uintptr_t offset,
+    Value& destination) noexcept {
+    if (offset > image.size() || sizeof(Value) > image.size() - offset) {
         return false;
     }
-    std::memcpy(destination, address, size);
+    std::memcpy(&destination, image.data() + offset, sizeof(Value));
     return true;
 }
 
@@ -99,12 +102,17 @@ static_assert(std::is_standard_layout_v<RE::BSReadWriteLock>);
     return reinterpret_cast<volatile std::uint32_t*>(reinterpret_cast<std::byte*>(lock));
 }
 
-[[nodiscard]] volatile std::uint32_t* spin_count_word(RE::BSSpinLock* lock) noexcept {
+template <class Lock>
+[[nodiscard]] volatile std::uint32_t* lock_count_word(Lock* lock) noexcept {
     if (!is_u32_aligned(lock)) {
         return nullptr;
     }
     return reinterpret_cast<volatile std::uint32_t*>(
         reinterpret_cast<std::byte*>(lock) + lock_word_offset);
+}
+
+[[nodiscard]] volatile std::uint32_t* spin_count_word(RE::BSSpinLock* lock) noexcept {
+    return lock_count_word(lock);
 }
 
 // MSVC x64: aligned 32-bit load with an acquire compiler barrier.
@@ -200,33 +208,19 @@ void release_read_count(volatile std::uint32_t* count, void (*on_failure)() noex
     }
 }
 
-bool project_ui_static_fields(std::uintptr_t image,
+bool project_ui_static_fields(std::span<const std::byte> image,
     UiStaticOffsets offsets,
     UiStaticFields& fields) noexcept {
     fields = {};
-    const auto max_offset = std::max({
-        offsets.manager_slot + sizeof(fields.manager_slot),
-        offsets.state + sizeof(fields.state),
-        offsets.shutdown + sizeof(fields.shutdown),
-        offsets.running + sizeof(fields.running),
-    });
-    if (image == 0 || max_offset < offsets.manager_slot || max_offset < offsets.state ||
-        max_offset < offsets.shutdown || max_offset < offsets.running ||
-        image > UINTPTR_MAX - max_offset) {
+    UiStaticFields projected{};
+    if (image.empty() || !load_field_at(image, offsets.manager_slot, projected.manager_slot) ||
+        !load_field_at(image, offsets.state, projected.state) ||
+        !load_field_at(image, offsets.shutdown, projected.shutdown) ||
+        !load_field_at(image, offsets.running, projected.running)) {
         return false;
     }
-    return load_bytes(reinterpret_cast<const void*>(image + offsets.manager_slot),
-               &fields.manager_slot,
-               sizeof(fields.manager_slot)) &&
-           load_bytes(reinterpret_cast<const void*>(image + offsets.state),
-               &fields.state,
-               sizeof(fields.state)) &&
-           load_bytes(reinterpret_cast<const void*>(image + offsets.shutdown),
-               &fields.shutdown,
-               sizeof(fields.shutdown)) &&
-           load_bytes(reinterpret_cast<const void*>(image + offsets.running),
-               &fields.running,
-               sizeof(fields.running));
+    fields = projected;
+    return true;
 }
 
 bool ui_static_fields_eligible(std::uintptr_t image, const UiStaticFields& fields) noexcept {
@@ -247,7 +241,8 @@ bool capture_eligible(std::uintptr_t image,
 
 namespace {
 struct CaptureOperations {
-    std::uintptr_t image{};
+    std::span<const std::byte> image;
+    std::uintptr_t image_base{};
     DWORD thread_id{};
     std::uint64_t expected_generation{};
     RE::UI* ui{};
@@ -284,7 +279,12 @@ struct CaptureOperations {
         const auto generation = g_ui_capture_pipeline.generation();
         const auto in_flight = g_ui_capture_pipeline.in_flight();
         const bool closed = g_ui_capture_pipeline.closed();
-        return capture_eligible(image, fields, expected_generation, generation, in_flight, closed);
+        return capture_eligible(image_base,
+            fields,
+            expected_generation,
+            generation,
+            in_flight,
+            closed);
     }
 
     [[nodiscard]] bool copy_scalars(const UiInterns& interns,
@@ -382,7 +382,8 @@ struct OwnerPhaseOperations {
     [[nodiscard]] static bool try_gate() noexcept { return ui_capture_pipeline().try_gate(); }
 
     [[nodiscard]] static OwnerPhaseFacts read_facts() noexcept {
-        const auto image = checked_image_base();
+        const auto image = checked_image_bytes();
+        const auto image_base = checked_image_base();
         const UiStaticOffsets offsets{
             .manager_slot = ui_static_slot_rva,
             .state = ui_state_rva,
@@ -395,7 +396,7 @@ struct OwnerPhaseOperations {
             .generation = ui_capture_pipeline().generation(),
             .in_flight = ui_capture_pipeline().in_flight(),
             .closed = ui_capture_pipeline().closed(),
-            .static_fields_eligible = available && ui_static_fields_eligible(image, fields),
+            .static_fields_eligible = available && ui_static_fields_eligible(image_base, fields),
         };
     }
 
@@ -439,27 +440,27 @@ UiScalarSnapshot capture_ui_scalars(std::uint64_t expected_generation) noexcept 
         return snapshot;
     }
 
-    const auto image = checked_image_base();
+    const auto image = checked_image_bytes();
+    const auto image_base = checked_image_base();
     const auto* interns = prepare_ui_interns();
     auto* user_interface = RE::UI::GetSingleton();
     auto* control_map = RE::ControlMap::GetSingleton();
     auto* vats = RE::VATS::GetSingleton();
+    auto* menu_stack_count = lock_count_word(menu_stack_lock());
+    auto* context_stack_count = lock_count_word(input_context_stack_lock());
     const auto thread_id = GetCurrentThreadId();
     const auto before_fences_generation = ui_transition_generation();
-    if (!image || !interns || !user_interface || !control_map || !vats || thread_id == 0) {
+    if (image.empty() || image_base == 0 || !interns || !user_interface || !control_map || !vats ||
+        !menu_stack_count || !context_stack_count || thread_id == 0) {
         return snapshot;
     }
     if (before_fences_generation != expected_generation) {
         return snapshot;
     }
 
-    auto* menu_stack_count =
-        reinterpret_cast<volatile std::uint32_t*>(image + menu_stack_lock_rva + lock_word_offset);
-    auto* context_stack_count = reinterpret_cast<volatile std::uint32_t*>(
-        image + context_stack_lock_rva + lock_word_offset);
-
     CaptureOperations operations{
         .image = image,
+        .image_base = image_base,
         .thread_id = thread_id,
         .expected_generation = expected_generation,
         .ui = user_interface,

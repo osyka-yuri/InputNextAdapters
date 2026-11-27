@@ -1,3 +1,4 @@
+#include "common/native/pe_image.hpp"
 #include "native/optional_id_map.hpp"
 #include "native/radiation_cache.hpp"
 
@@ -13,6 +14,18 @@
 #include <catch2/catch_test_macros.hpp>
 
 namespace {
+using inputnext::adapters::native::image_section_discardable;
+using inputnext::adapters::native::image_section_execute;
+using inputnext::adapters::native::image_section_read;
+using inputnext::adapters::native::image_section_write;
+using inputnext::adapters::native::ImageSectionRange;
+using inputnext::adapters::native::parse_pe64_sections;
+using inputnext::adapters::native::pe_max_sections;
+using inputnext::adapters::native::PeImageSummary;
+using inputnext::adapters::native::PeParseStatus;
+using inputnext::adapters::native::section_contains_rva;
+namespace pe_detail = inputnext::adapters::native::pe_detail;
+
 void check(bool condition, const char* message) {
     INFO(message);
     CHECK(condition);
@@ -42,7 +55,7 @@ struct SyntheticPeOptions {
 
 std::vector<std::byte> build_synthetic_pe64(std::span<const SyntheticSectionSpec> sections,
     const SyntheticPeOptions& options = {}) {
-    using namespace fallout4_adapter::native::pe_detail;
+    using namespace inputnext::adapters::native::pe_detail;
     std::vector<std::byte> image(options.buffer_size, std::byte{0});
     write_le<std::uint16_t>(image, 0U, dos_signature);
     write_le<std::int32_t>(image, dos_lfanew_offset, static_cast<std::int32_t>(options.lfanew));
@@ -227,6 +240,38 @@ TEST_CASE("fallout4.native_led.optional_ids_require_presence_and_matching_image_
               8U,
               OptionalAddressKind::writable_data),
         "data pointers that cross a section boundary are rejected");
+}
+
+TEST_CASE("fallout4.native_led.data_slot_alignment_and_bounds", "[unit][fallout4][native_led]") {
+    using namespace fallout4_adapter::native;
+
+    alignas(alignof(void*)) std::array<std::byte, 32> storage{};
+    const std::span<const std::byte> image{storage};
+    check(aligned_image_slot<void*>(image, 0U) ==
+              reinterpret_cast<const void* const*>(storage.data()),
+        "aligned RVA at image start returns typed pointer slot");
+    check(aligned_image_slot<void*>(image, 16U) ==
+              reinterpret_cast<const void* const*>(storage.data() + 16U),
+        "aligned interior RVA returns typed pointer slot");
+    constexpr auto pointer_size = static_cast<std::uint32_t>(sizeof(void*));
+    for (std::uint32_t skew = 1U; skew < pointer_size; ++skew) {
+        check(aligned_image_slot<void*>(image, skew) == nullptr,
+            "unaligned data slot RVA is rejected");
+    }
+
+    const auto shifted = image.subspan(1U);
+    check(aligned_image_slot<void*>(shifted, 0U) == nullptr,
+        "misaligned image base address fails target pointer alignment");
+    check(aligned_image_slot<void*>(shifted, pointer_size - 1U) != nullptr,
+        "compensated aligned address passes runtime pointer alignment");
+
+    const auto exact_end_rva = static_cast<std::uint32_t>(storage.size() - sizeof(void*));
+    check(aligned_image_slot<void*>(image, exact_end_rva) != nullptr &&
+              aligned_image_slot<void*>(image, exact_end_rva + 1U) == nullptr &&
+              aligned_image_slot<void*>(image, exact_end_rva + pointer_size) == nullptr,
+        "pointer slot bounds require the full pointer width inside the image span");
+    check(aligned_image_slot<void*>(image.first(storage.size() - 1U), exact_end_rva) == nullptr,
+        "aligned slot extending beyond the image is rejected");
 }
 
 TEST_CASE("fallout4.native_led.radiation_factory_and_slot_section_constraints",

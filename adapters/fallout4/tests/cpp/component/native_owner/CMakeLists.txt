@@ -26,6 +26,7 @@ target_include_directories(fallout4_native_owner_component_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${InputNextFallout4_SOURCE_DIR}/tests"
     "${InputNextFallout4_SOURCE_DIR}/src"
+    "${InputNextFallout4_SOURCE_DIR}/.."
     "${InputNextAdapters_SOURCE_DIR}/tests"
 )
 

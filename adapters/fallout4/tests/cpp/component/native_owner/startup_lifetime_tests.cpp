@@ -248,8 +248,8 @@ TEST_CASE("fallout4.native_owner.led_bindings_reject_unvalidated_host",
     };
 
     DummyRadiationSink sink{};
-    check(!bindings_available() && checked_image_base() == 0 && checked_image_size() == 0 &&
-              checked_image_sections().empty(),
+    check(!bindings_available() && checked_image_bytes().empty() && checked_image_base() == 0 &&
+              checked_image_size() == 0 && checked_image_sections().empty(),
         "test host executable does not spoof a validated Fallout 4 runtime");
     check(!read_stealth_facts(nullptr).has_value(),
         "null actor is rejected cleanly when reading optional stealth facts");

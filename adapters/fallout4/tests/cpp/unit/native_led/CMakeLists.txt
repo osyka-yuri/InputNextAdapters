@@ -5,6 +5,7 @@ add_executable(fallout4_native_led_unit_tests
 target_include_directories(fallout4_native_led_unit_tests PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${InputNextFallout4_SOURCE_DIR}/src"
+    "${InputNextFallout4_SOURCE_DIR}/.."
 )
 
 target_link_libraries(fallout4_native_led_unit_tests PRIVATE

@@ -4,7 +4,6 @@
 #include "diagnostic_logging.hpp"
 #include "dispatch.hpp"
 #include "observation.hpp"
-#include "optional_id_map.hpp"
 #include "ui_capture.hpp"
 
 #include <RE/B/BGSObjectInstance.h>
@@ -17,6 +16,9 @@
 #    undef ERROR
 #endif
 
+#include "common/native/module_memory.hpp"
+#include "common/native/pe_image.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
@@ -28,63 +30,73 @@
 
 namespace fallout4_adapter::native {
 namespace {
+namespace common_native = inputnext::adapters::native;
+using common_native::PeAddressKind;
+
 struct CheckedModule {
-    std::uintptr_t base{};
+    std::byte* image{};
     std::size_t size{};
-    std::array<ImageSectionRange, pe_max_sections> sections{};
+    std::array<common_native::ImageSectionRange, common_native::pe_max_sections> sections{};
     std::size_t section_count{};
 };
 
 struct AddressRange {
     std::uintptr_t rva{};
     std::size_t size{};
-    OptionalAddressKind kind{OptionalAddressKind::code};
+    PeAddressKind kind{PeAddressKind::code};
 };
 
-static_assert(pe_detail::dos_signature == IMAGE_DOS_SIGNATURE);
-static_assert(pe_detail::dos_header_size == sizeof(IMAGE_DOS_HEADER));
-static_assert(pe_detail::dos_lfanew_offset == offsetof(IMAGE_DOS_HEADER, e_lfanew));
-static_assert(pe_detail::nt_signature == IMAGE_NT_SIGNATURE);
-static_assert(pe_detail::nt_file_header_offset == offsetof(IMAGE_NT_HEADERS64, FileHeader));
-static_assert(pe_detail::nt_file_header_size == sizeof(IMAGE_FILE_HEADER));
-static_assert(pe_detail::file_machine_amd64 == IMAGE_FILE_MACHINE_AMD64);
-static_assert(pe_detail::file_machine_offset == offsetof(IMAGE_FILE_HEADER, Machine));
-static_assert(pe_detail::file_sections_offset == offsetof(IMAGE_FILE_HEADER, NumberOfSections));
+static_assert(common_native::pe_detail::dos_signature == IMAGE_DOS_SIGNATURE);
+static_assert(common_native::pe_detail::dos_header_size == sizeof(IMAGE_DOS_HEADER));
+static_assert(common_native::pe_detail::dos_lfanew_offset == offsetof(IMAGE_DOS_HEADER, e_lfanew));
+static_assert(common_native::pe_detail::nt_signature == IMAGE_NT_SIGNATURE);
 static_assert(
-    pe_detail::file_optional_size_offset == offsetof(IMAGE_FILE_HEADER, SizeOfOptionalHeader));
-static_assert(pe_detail::nt_optional_header_offset == offsetof(IMAGE_NT_HEADERS64, OptionalHeader));
-static_assert(pe_detail::optional_hdr64_magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC);
-static_assert(pe_detail::optional_header64_min_size == sizeof(IMAGE_OPTIONAL_HEADER64));
-static_assert(pe_detail::optional_section_alignment_offset ==
+    common_native::pe_detail::nt_file_header_offset == offsetof(IMAGE_NT_HEADERS64, FileHeader));
+static_assert(common_native::pe_detail::nt_file_header_size == sizeof(IMAGE_FILE_HEADER));
+static_assert(common_native::pe_detail::file_machine_amd64 == IMAGE_FILE_MACHINE_AMD64);
+static_assert(
+    common_native::pe_detail::file_machine_offset == offsetof(IMAGE_FILE_HEADER, Machine));
+static_assert(common_native::pe_detail::file_sections_offset ==
+              offsetof(IMAGE_FILE_HEADER, NumberOfSections));
+static_assert(common_native::pe_detail::file_optional_size_offset ==
+              offsetof(IMAGE_FILE_HEADER, SizeOfOptionalHeader));
+static_assert(common_native::pe_detail::nt_optional_header_offset ==
+              offsetof(IMAGE_NT_HEADERS64, OptionalHeader));
+static_assert(common_native::pe_detail::optional_hdr64_magic == IMAGE_NT_OPTIONAL_HDR64_MAGIC);
+static_assert(
+    common_native::pe_detail::optional_header64_min_size == sizeof(IMAGE_OPTIONAL_HEADER64));
+static_assert(common_native::pe_detail::optional_section_alignment_offset ==
               offsetof(IMAGE_OPTIONAL_HEADER64, SectionAlignment));
+static_assert(common_native::pe_detail::optional_size_of_image_offset ==
+              offsetof(IMAGE_OPTIONAL_HEADER64, SizeOfImage));
+static_assert(common_native::pe_detail::optional_size_of_headers_offset ==
+              offsetof(IMAGE_OPTIONAL_HEADER64, SizeOfHeaders));
+static_assert(common_native::pe_detail::section_header_size == sizeof(IMAGE_SECTION_HEADER));
 static_assert(
-    pe_detail::optional_size_of_image_offset == offsetof(IMAGE_OPTIONAL_HEADER64, SizeOfImage));
-static_assert(
-    pe_detail::optional_size_of_headers_offset == offsetof(IMAGE_OPTIONAL_HEADER64, SizeOfHeaders));
-static_assert(pe_detail::section_header_size == sizeof(IMAGE_SECTION_HEADER));
-static_assert(pe_detail::section_virtual_size_offset == offsetof(IMAGE_SECTION_HEADER, Misc));
-static_assert(
-    pe_detail::section_virtual_address_offset == offsetof(IMAGE_SECTION_HEADER, VirtualAddress));
-static_assert(pe_detail::section_raw_size_offset == offsetof(IMAGE_SECTION_HEADER, SizeOfRawData));
-static_assert(
-    pe_detail::section_characteristics_offset == offsetof(IMAGE_SECTION_HEADER, Characteristics));
-static_assert(image_section_discardable == IMAGE_SCN_MEM_DISCARDABLE);
-static_assert(image_section_execute == IMAGE_SCN_MEM_EXECUTE);
-static_assert(image_section_read == IMAGE_SCN_MEM_READ);
-static_assert(image_section_write == IMAGE_SCN_MEM_WRITE);
+    common_native::pe_detail::section_virtual_size_offset == offsetof(IMAGE_SECTION_HEADER, Misc));
+static_assert(common_native::pe_detail::section_virtual_address_offset ==
+              offsetof(IMAGE_SECTION_HEADER, VirtualAddress));
+static_assert(common_native::pe_detail::section_raw_size_offset ==
+              offsetof(IMAGE_SECTION_HEADER, SizeOfRawData));
+static_assert(common_native::pe_detail::section_characteristics_offset ==
+              offsetof(IMAGE_SECTION_HEADER, Characteristics));
+static_assert(common_native::image_section_discardable == IMAGE_SCN_MEM_DISCARDABLE);
+static_assert(common_native::image_section_execute == IMAGE_SCN_MEM_EXECUTE);
+static_assert(common_native::image_section_read == IMAGE_SCN_MEM_READ);
+static_assert(common_native::image_section_write == IMAGE_SCN_MEM_WRITE);
 
 [[nodiscard]] constexpr bool
 range_within_image(std::uintptr_t rva, std::size_t access_size, std::size_t image_size) noexcept {
     return rva <= image_size && access_size <= image_size - rva;
 }
 
-[[nodiscard]] constexpr const char* address_kind_label(OptionalAddressKind kind) noexcept {
+[[nodiscard]] constexpr const char* address_kind_label(PeAddressKind kind) noexcept {
     switch (kind) {
-    case OptionalAddressKind::code:
+    case PeAddressKind::code:
         return "executable code";
-    case OptionalAddressKind::data:
+    case PeAddressKind::data:
         return "readable data";
-    case OptionalAddressKind::writable_data:
+    case PeAddressKind::writable_data:
         return "writable data";
     }
     return "unknown";
@@ -93,38 +105,58 @@ range_within_image(std::uintptr_t rva, std::size_t access_size, std::size_t imag
 bool matches(const std::byte* image,
     std::uintptr_t rva,
     std::span<const std::uint8_t> bytes,
-    std::span<const ImageSectionRange> sections,
+    std::span<const common_native::ImageSectionRange> sections,
     std::size_t image_size) noexcept {
     return image_size <= UINT32_MAX && bytes.size() <= UINT32_MAX &&
-           section_contains_rva(sections,
+           common_native::section_contains_rva(sections,
                static_cast<std::uint32_t>(image_size),
                rva,
                static_cast<std::uint32_t>(bytes.size()),
-               OptionalAddressKind::code) &&
-           range_within_image(rva, bytes.size(), image_size) &&
+               PeAddressKind::code) &&
+           common_native::accessible_module_range(image,
+               reinterpret_cast<std::uintptr_t>(image) + rva,
+               bytes.size(),
+               common_native::MemoryAccess::readable_executable) &&
            std::memcmp(image + rva, bytes.data(), bytes.size()) == 0;
 }
 
 CheckedModule find_checked_module() noexcept {
-    const auto* image = reinterpret_cast<const std::byte*>(GetModuleHandleW(nullptr));
+    auto* const image = reinterpret_cast<std::byte*>(GetModuleHandleW(nullptr));
     if (!image) {
+        return {};
+    }
+    const auto image_base = reinterpret_cast<std::uintptr_t>(image);
+    if (!common_native::accessible_module_range(image,
+            image_base,
+            common_native::pe_header_probe_size,
+            common_native::MemoryAccess::readable)) {
+        log_warn("Fallout 4 executable PE headers are unreadable; compatibility not confirmed.");
         return {};
     }
 
     CheckedModule module{};
-    PeImageSummary summary{};
-    const auto parse_status =
-        parse_pe64_sections(std::span<const std::byte>{image, pe_header_probe_size},
-            module.sections,
-            summary);
-    if (parse_status != PeParseStatus::ok) {
+    common_native::PeImageSummary summary{};
+    const auto parse_status = common_native::parse_pe64_sections(
+        std::span<const std::byte>{image, common_native::pe_header_probe_size},
+        module.sections,
+        summary);
+    if (parse_status != common_native::PeParseStatus::ok) {
         log_warn("Fallout 4 executable PE validation failed ({}); compatibility not confirmed.",
-            pe_parse_status_name(parse_status));
+            common_native::pe_parse_status_name(parse_status));
         return {};
     }
     module.section_count = summary.section_count;
     const auto image_size = static_cast<std::size_t>(summary.image_size);
-    const std::span<const ImageSectionRange> sections{module.sections.data(), module.section_count};
+    if (image_base > UINTPTR_MAX - image_size ||
+        (image_base % alignof(RE::BSReadWriteLock)) != 0U) {
+        log_warn("Fallout 4 executable image base/size validation failed; compatibility not "
+                 "confirmed.");
+        return {};
+    }
+    static_assert((input_context_stack_lock_rva % alignof(RE::BSReadWriteLock)) == 0U);
+    static_assert((menu_stack_lock_rva % alignof(RE::BSReadWriteLock)) == 0U);
+    const std::span<const common_native::ImageSectionRange> sections{module.sections.data(),
+        module.section_count};
 
     // Verified instruction signatures and payload guards. See docs/bindings.md for details.
     static constexpr std::array<std::uint8_t, 15> registration{
@@ -537,8 +569,8 @@ CheckedModule find_checked_module() noexcept {
     };
     for (const auto& signature : signature_checks) {
         if (!matches(image, signature.rva, signature.bytes, sections, image_size)) {
-            log_warn("Fallout 4 verified instruction signature mismatch at RVA 0x{:X}; "
-                     "compatibility not confirmed.",
+            log_warn("Fallout 4 instruction signature is unreadable or mismatched at RVA "
+                     "0x{:X}; compatibility not confirmed.",
                 signature.rva);
             return {};
         }
@@ -546,41 +578,35 @@ CheckedModule find_checked_module() noexcept {
 
     // Static address ranges accessed by the native adapter layer (locks, manager instance, hook sites).
     constexpr std::array required_static_ranges{
-        AddressRange{.rva = register_rva,
-            .size = registration.size(),
-            .kind = OptionalAddressKind::code},
+        AddressRange{.rva = register_rva, .size = registration.size(), .kind = PeAddressKind::code},
         AddressRange{.rva = input_context_stack_lock_rva,
             .size = sizeof(RE::BSReadWriteLock),
-            .kind = OptionalAddressKind::writable_data},
+            .kind = PeAddressKind::writable_data},
         AddressRange{.rva = ui_static_slot_rva,
             .size = sizeof(std::uintptr_t),
-            .kind = OptionalAddressKind::writable_data},
+            .kind = PeAddressKind::writable_data},
         AddressRange{.rva = ui_static_storage_rva,
             .size = ui_static_storage_size,
-            .kind = OptionalAddressKind::writable_data},
+            .kind = PeAddressKind::writable_data},
         AddressRange{.rva = menu_stack_lock_rva,
             .size = sizeof(RE::BSReadWriteLock),
-            .kind = OptionalAddressKind::writable_data},
+            .kind = PeAddressKind::writable_data},
         AddressRange{.rva = native_dispatch_helper_rva,
             .size = native_dispatch_helper_guard.size(),
-            .kind = OptionalAddressKind::code},
+            .kind = PeAddressKind::code},
         AddressRange{.rva = native_dispatch_main_call_rva - native_dispatch_main_arguments.size(),
             .size =
                 native_dispatch_main_arguments.size() + native_dispatch_main_original_call.size(),
-            .kind = OptionalAddressKind::code},
+            .kind = PeAddressKind::code},
         AddressRange{.rva = native_dispatch_main_message_loop_rva,
             .size = 5,
-            .kind = OptionalAddressKind::code},
+            .kind = PeAddressKind::code},
         AddressRange{.rva = native_dispatch_remap_button_rva,
             .size = native_dispatch_remap_guard.size(),
-            .kind = OptionalAddressKind::code},
-        AddressRange{.rva = graph_reference_acquire_rva,
-            .size = 4,
-            .kind = OptionalAddressKind::code},
-        AddressRange{.rva = graph_reference_release_rva,
-            .size = 25,
-            .kind = OptionalAddressKind::code},
-        AddressRange{.rva = animation_source_rva, .size = 9, .kind = OptionalAddressKind::code},
+            .kind = PeAddressKind::code},
+        AddressRange{.rva = graph_reference_acquire_rva, .size = 4, .kind = PeAddressKind::code},
+        AddressRange{.rva = graph_reference_release_rva, .size = 25, .kind = PeAddressKind::code},
+        AddressRange{.rva = animation_source_rva, .size = 9, .kind = PeAddressKind::code},
     };
     for (const auto& range : required_static_ranges) {
         if (range.size > UINT32_MAX || !range_within_image(range.rva, range.size, image_size)) {
@@ -591,7 +617,7 @@ CheckedModule find_checked_module() noexcept {
                 range.size);
             return {};
         }
-        if (!section_contains_rva(sections,
+        if (!common_native::section_contains_rva(sections,
                 static_cast<std::uint32_t>(image_size),
                 range.rva,
                 static_cast<std::uint32_t>(range.size),
@@ -603,8 +629,23 @@ CheckedModule find_checked_module() noexcept {
                 address_kind_label(range.kind));
             return {};
         }
+
+        const auto access = range.kind == PeAddressKind::code
+                                ? common_native::MemoryAccess::readable_executable
+                                : common_native::MemoryAccess::readable_writable;
+        if (!common_native::accessible_module_range(image,
+                image_base + range.rva,
+                range.size,
+                access)) {
+            log_warn("Fallout 4 memory protection prevents access to required {} at RVA "
+                     "0x{:X} (size 0x{:X}); compatibility not confirmed.",
+                address_kind_label(range.kind),
+                range.rva,
+                range.size);
+            return {};
+        }
     }
-    module.base = reinterpret_cast<std::uintptr_t>(image);
+    module.image = image;
     module.size = image_size;
     return module;
 }
@@ -623,38 +664,89 @@ struct FiredPrefix {
 
 static_assert(sizeof(FiredPrefix) == 0x18);
 static_assert(offsetof(FiredPrefix, shooter) == 8 && offsetof(FiredPrefix, projectiles) == 0x10);
+
+// Precondition: find_checked_module() verified image base bounds, [rva, rva + sizeof(TargetType))
+// inside a writable section with writable pages at initialization. Hot lookups avoid VirtualQuery.
+template <class TargetType>
+[[nodiscard]] TargetType* prevalidated_writable_at(const CheckedModule& module,
+    std::uintptr_t rva) noexcept {
+    if (!module.image || rva > module.size || sizeof(TargetType) > module.size - rva) {
+        return nullptr;
+    }
+    auto* const target = module.image + rva;
+    if ((reinterpret_cast<std::uintptr_t>(target) % alignof(TargetType)) != 0U) {
+        return nullptr;
+    }
+    return reinterpret_cast<TargetType*>(target);
+}
+
 } // namespace
 
 bool bindings_available() noexcept {
-    return checked_image().base != 0;
+    return checked_image().image != nullptr;
+}
+
+std::span<const std::byte> checked_image_bytes() noexcept {
+    const auto& module = checked_image();
+    return {module.image, module.size};
 }
 
 std::uintptr_t checked_image_base() noexcept {
-    return checked_image().base;
+    const auto* const image = checked_image().image;
+    return image ? reinterpret_cast<std::uintptr_t>(image) : 0U;
 }
 
 std::size_t checked_image_size() noexcept {
     return checked_image().size;
 }
 
-std::span<const ImageSectionRange> checked_image_sections() noexcept {
+std::span<const common_native::ImageSectionRange> checked_image_sections() noexcept {
     const auto& module = checked_image();
     return {module.sections.data(), module.section_count};
 }
 
+void* checked_code_pointer(std::uintptr_t rva, std::uint32_t expected_size) noexcept {
+    const auto& module = checked_image();
+    if (!module.image || expected_size == 0U || module.size > UINT32_MAX ||
+        !range_within_image(rva, expected_size, module.size)) {
+        return nullptr;
+    }
+    const std::span<const common_native::ImageSectionRange> sections{module.sections.data(),
+        module.section_count};
+    if (!common_native::section_contains_rva(sections,
+            static_cast<std::uint32_t>(module.size),
+            rva,
+            expected_size,
+            PeAddressKind::code)) {
+        return nullptr;
+    }
+    const auto base = reinterpret_cast<std::uintptr_t>(module.image);
+    if (base > UINTPTR_MAX - rva ||
+        !inputnext::adapters::native::accessible_module_range(module.image,
+            base + rva,
+            expected_size,
+            inputnext::adapters::native::MemoryAccess::readable_executable)) {
+        return nullptr;
+    }
+    return module.image + rva;
+}
+
 RE::BSReadWriteLock* input_context_stack_lock() noexcept {
-    const auto base = checked_image_base();
-    return base ? reinterpret_cast<RE::BSReadWriteLock*>(base + input_context_stack_lock_rva)
-                : nullptr;
+    return prevalidated_writable_at<RE::BSReadWriteLock>(checked_image(),
+        input_context_stack_lock_rva);
+}
+
+RE::BSReadWriteLock* menu_stack_lock() noexcept {
+    return prevalidated_writable_at<RE::BSReadWriteLock>(checked_image(), menu_stack_lock_rva);
 }
 
 bool register_weapon_fired(const RE::BSTEventSink<WeaponFiredEvent>* sink) noexcept {
-    const auto base = checked_image_base();
-    if (!base || !sink) {
+    const auto& module = checked_image();
+    if (!module.image || !sink) {
         return false;
     }
     using Register = void (*)(const RE::BSTEventSink<WeaponFiredEvent>*);
-    reinterpret_cast<Register>(base + register_rva)(sink);
+    reinterpret_cast<Register>(module.image + register_rva)(sink);
     return true;
 }
 
