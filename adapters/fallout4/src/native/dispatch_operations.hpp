@@ -7,12 +7,15 @@
 
 #include <REL/ASM.h>
 
+#include "common/native/module_memory.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <format>
+#include <optional>
 #include <span>
 #include <string_view>
 #include <utility>
@@ -23,32 +26,47 @@ class TrampolineInterface;
 
 namespace fallout4_adapter::native {
 
-[[nodiscard]] inline bool read_bytes(std::uintptr_t address, std::span<std::byte> output) noexcept {
-    if (address == 0 || output.empty() || address > UINTPTR_MAX - output.size()) {
+[[nodiscard]] inline bool
+host_range_readable(std::uintptr_t image, std::uintptr_t address, std::size_t size) noexcept {
+    using inputnext::adapters::native::accessible_module_range;
+    using inputnext::adapters::native::MemoryAccess;
+    // NOLINTNEXTLINE(performance-no-int-to-ptr) - Allocation base expected by VirtualQuery.
+    return accessible_module_range(reinterpret_cast<const void*>(image),
+        address,
+        size,
+        MemoryAccess::readable);
+}
+
+[[nodiscard]] inline bool
+read_bytes(std::uintptr_t image, std::uintptr_t address, std::span<std::byte> output) noexcept {
+    if (!host_range_readable(image, address, output.size())) {
         return false;
     }
+    // NOLINTNEXTLINE(performance-no-int-to-ptr) - Numeric address space boundary for native hook code.
     std::memcpy(output.data(), reinterpret_cast<const void*>(address), output.size());
     return true;
 }
 
-[[nodiscard]] inline bool matches_bytes(std::uintptr_t address,
+[[nodiscard]] inline bool matches_bytes(std::uintptr_t image,
+    std::uintptr_t address,
     std::span<const std::uint8_t> expected) noexcept {
-    if (address == 0 || expected.empty() || address > UINTPTR_MAX - expected.size()) {
+    if (!host_range_readable(image, address, expected.size())) {
         return false;
     }
+    // NOLINTNEXTLINE(performance-no-int-to-ptr) - Numeric address space boundary for signature check.
     return std::memcmp(reinterpret_cast<const void*>(address), expected.data(), expected.size()) ==
            0;
 }
 
-[[nodiscard]] inline std::uintptr_t read_manager_slot(std::uintptr_t image) noexcept {
+[[nodiscard]] inline std::optional<std::uintptr_t> read_manager_slot(
+    std::uintptr_t image) noexcept {
     std::uintptr_t pointer{};
-    if (image == 0 || image > UINTPTR_MAX - native_dispatch_manager_slot_rva ||
-        image + native_dispatch_manager_slot_rva > UINTPTR_MAX - sizeof(pointer)) {
-        return UINTPTR_MAX;
+    if (image > UINTPTR_MAX - native_dispatch_manager_slot_rva ||
+        !read_bytes(image,
+            image + native_dispatch_manager_slot_rva,
+            std::as_writable_bytes(std::span{&pointer, 1U}))) {
+        return std::nullopt;
     }
-    std::memcpy(&pointer,
-        reinterpret_cast<const void*>(image + native_dispatch_manager_slot_rva),
-        sizeof(pointer));
     return pointer;
 }
 
@@ -67,57 +85,51 @@ namespace fallout4_adapter::native {
     std::array<std::byte, native_dispatch_remap_guard.size()> remap{};
     std::array<std::byte, native_dispatch_main_arguments.size()> arguments{};
     std::array<std::byte, native_dispatch_main_original_call.size()> call{};
-    return read_bytes(image + native_dispatch_helper_rva, helper) &&
-           read_bytes(image + native_dispatch_remap_button_rva, remap) &&
-           read_bytes(main_call - arguments.size(), arguments) && read_bytes(main_call, call) &&
+    return read_bytes(image, image + native_dispatch_helper_rva, helper) &&
+           read_bytes(image, image + native_dispatch_remap_button_rva, remap) &&
+           read_bytes(image, main_call - arguments.size(), arguments) &&
+           read_bytes(image, main_call, call) &&
            native_dispatch_original_guards_match(helper, remap, arguments, call, main_call, image);
 }
 
-[[nodiscard]] inline bool main_arguments_match(std::uintptr_t site) noexcept {
+[[nodiscard]] inline bool main_arguments_match(std::uintptr_t site, std::uintptr_t image) noexcept {
     if (site < native_dispatch_main_arguments.size()) {
         return false;
     }
     std::array<std::byte, native_dispatch_main_arguments.size()> arguments{};
-    return read_bytes(site - arguments.size(), arguments) &&
+    return read_bytes(image, site - arguments.size(), arguments) &&
            std::memcmp(arguments.data(), native_dispatch_main_arguments.data(), arguments.size()) ==
                0;
 }
 
-[[nodiscard]] inline bool remap_entry_jump_matches(std::uintptr_t site,
+template <std::size_t Size>
+[[nodiscard]] inline bool entry_jump_matches(std::uintptr_t image,
+    std::uintptr_t site,
+    const std::array<std::uint8_t, Size>& original,
     std::uintptr_t cell) noexcept {
-    std::array<std::byte, 13> actual{};
-    if (!read_bytes(site, actual)) {
+    constexpr auto jump_size = sizeof(REL::ASM::JMP6);
+    static_assert(Size >= jump_size);
+    std::array<std::byte, Size> actual{};
+    if (!read_bytes(image, site, actual)) {
         return false;
     }
     return decode_ui_capture_jump6_target(actual, site) == cell &&
-           std::memcmp(actual.data() + sizeof(REL::ASM::JMP6),
-               native_dispatch_remap_guard.data() + sizeof(REL::ASM::JMP6),
-               native_dispatch_remap_guard.size() - sizeof(REL::ASM::JMP6)) == 0;
-}
-
-[[nodiscard]] inline bool helper_entry_jump_matches(std::uintptr_t site,
-    std::uintptr_t cell) noexcept {
-    std::array<std::byte, 8> actual{};
-    if (!read_bytes(site, actual)) {
-        return false;
-    }
-    return decode_ui_capture_jump6_target(actual, site) == cell &&
-           std::memcmp(actual.data() + sizeof(REL::ASM::JMP6),
-               native_dispatch_helper_guard.data() + sizeof(REL::ASM::JMP6),
-               native_dispatch_helper_guard.size() - sizeof(REL::ASM::JMP6)) == 0;
+           std::memcmp(actual.data() + jump_size,
+               original.data() + jump_size,
+               actual.size() - jump_size) == 0;
 }
 
 [[nodiscard]] inline bool
 main_call_jump_matches(std::uintptr_t site, std::uintptr_t relay, std::uintptr_t image) noexcept {
     std::array<std::byte, 5> call{};
-    return main_arguments_match(site) && read_bytes(site, call) &&
-           decode_native_dispatch_call5_target(call, site) == relay && image != 0;
+    return main_arguments_match(site, image) && read_bytes(image, site, call) &&
+           decode_native_dispatch_call5_target(call, site) == relay;
 }
 
 [[nodiscard]] inline bool main_call_original_matches(std::uintptr_t site,
     std::uintptr_t image) noexcept {
     std::array<std::byte, 5> call{};
-    return main_arguments_match(site) && read_bytes(site, call) &&
+    return main_arguments_match(site, image) && read_bytes(image, site, call) &&
            std::memcmp(call.data(),
                native_dispatch_main_original_call.data(),
                native_dispatch_main_original_call.size()) == 0 &&
@@ -145,16 +157,21 @@ public:
             return false;
         }
         const auto manager_slot = read_manager_slot(image);
-        if (manager_slot != 0) {
+        if (!manager_slot) {
+            log_warn("Fallout 4 native dispatch preflight: manager slot at 0x{:X} is unreadable.",
+                native_dispatch_manager_slot_rva);
+            return false;
+        }
+        if (*manager_slot != 0) {
             log_warn("Fallout 4 native dispatch preflight: manager slot at 0x{:X} was not "
                      "empty (0x{:X}).",
                 native_dispatch_manager_slot_rva,
-                manager_slot);
+                *manager_slot);
             return false;
         }
         if (!site_guards_match(image)) {
-            log_warn("Fallout 4 native dispatch preflight: hook site byte guards did not "
-                     "match original code.");
+            log_warn("Fallout 4 native dispatch preflight: hook site byte guards are unreadable "
+                     "or do not match original code.");
             return false;
         }
         return true;
@@ -202,12 +219,27 @@ public:
     }
 
     [[nodiscard]] bool pin_and_publish() noexcept {
+        if (!allocation || image == 0 ||
+            image > UINTPTR_MAX - native_dispatch_main_message_loop_rva) {
+            return false;
+        }
+        const auto alloc_address = reinterpret_cast<std::uintptr_t>(allocation);
+        if (layout.helper.original_gateway < alloc_address ||
+            layout.remap_gateway < alloc_address ||
+            layout.helper.original_gateway - alloc_address >= native_dispatch_pool_size ||
+            layout.remap_gateway - alloc_address >= native_dispatch_pool_size) {
+            return false;
+        }
+        const auto helper_offset =
+            static_cast<std::size_t>(layout.helper.original_gateway - alloc_address);
+        const auto remap_offset = static_cast<std::size_t>(layout.remap_gateway - alloc_address);
         if (!platform_.pin_module()) {
             return false;
         }
         pinned = true;
-        const auto helper = reinterpret_cast<SeededOriginal>(layout.helper.original_gateway);
-        const auto remap = reinterpret_cast<RemapOriginal>(layout.remap_gateway);
+        const auto helper = reinterpret_cast<SeededOriginal>(allocation + helper_offset);
+        const auto remap = reinterpret_cast<RemapOriginal>(allocation + remap_offset);
+        // NOLINTNEXTLINE(performance-no-int-to-ptr) - Validated game main-loop target routine at RVA.
         const auto main_loop = reinterpret_cast<MainMessageLoopOriginal>(
             image + native_dispatch_main_message_loop_rva);
         return platform_.publish_originals(helper, remap, main_loop);
@@ -215,8 +247,8 @@ public:
 
     [[nodiscard]] bool precommit() const noexcept {
         if (!pinned || image != platform_.image_base() || !platform_.bindings_available() ||
-            !platform_.interfaces_supported(trampoline) || read_manager_slot(image) != 0 ||
-            !site_guards_match(image)) {
+            !platform_.interfaces_supported(trampoline) ||
+            read_manager_slot(image) != std::uintptr_t{0U} || !site_guards_match(image)) {
             return false;
         }
         return platform_.precommit();
@@ -288,11 +320,15 @@ private:
     }
 
     [[nodiscard]] bool helper_is_original() const noexcept {
-        return matches_bytes(image + native_dispatch_helper_rva, native_dispatch_helper_guard);
+        return matches_bytes(image,
+            image + native_dispatch_helper_rva,
+            native_dispatch_helper_guard);
     }
 
     [[nodiscard]] bool remap_is_original() const noexcept {
-        return matches_bytes(image + native_dispatch_remap_button_rva, native_dispatch_remap_guard);
+        return matches_bytes(image,
+            image + native_dispatch_remap_button_rva,
+            native_dispatch_remap_guard);
     }
 
     [[nodiscard]] bool main_is_original() const noexcept {
@@ -300,12 +336,16 @@ private:
     }
 
     [[nodiscard]] bool helper_is_owned() const noexcept {
-        return helper_entry_jump_matches(image + native_dispatch_helper_rva,
+        return entry_jump_matches(image,
+            image + native_dispatch_helper_rva,
+            native_dispatch_helper_guard,
             layout.helper.pointer_cell);
     }
 
     [[nodiscard]] bool remap_is_owned() const noexcept {
-        return remap_entry_jump_matches(image + native_dispatch_remap_button_rva,
+        return entry_jump_matches(image,
+            image + native_dispatch_remap_button_rva,
+            native_dispatch_remap_guard,
             layout.remap_cell);
     }
 

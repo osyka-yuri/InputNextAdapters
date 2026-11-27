@@ -105,8 +105,11 @@ struct ProductionInstallFixture {
     bool precommit{true};
     bool allocation_available{true};
     bool change_helper_guard_on_pin{};
+    bool zero_main_wrapper{};
     std::uint32_t bindings_calls{};
     std::uint32_t interface_calls{};
+    std::uint32_t pin_calls{};
+    std::uint32_t publish_calls{};
     std::uint32_t writes{};
     std::uint32_t flushes{};
     std::uint32_t fail_write_attempt{};
@@ -162,7 +165,8 @@ bool fixture_interfaces(void* context) noexcept {
 }
 
 bool fixture_pin(void* context) noexcept {
-    const auto& fixture = *static_cast<ProductionInstallFixture*>(context);
+    auto& fixture = *static_cast<ProductionInstallFixture*>(context);
+    ++fixture.pin_calls;
     if (fixture.change_helper_guard_on_pin) {
         fixture.image[native_dispatch_helper_rva + 1U] ^= std::byte{0x01};
     }
@@ -223,8 +227,17 @@ bool fixture_write(void* context,
         fixture.write_addresses[attempt - 1U] = address;
     }
     const bool fail = fixture.fail_write_attempt == attempt;
+    if (!fixture.image) {
+        return false;
+    }
+    const auto image_address = reinterpret_cast<std::uintptr_t>(fixture.image);
+    if (address < image_address || address - image_address > fixture_image_size ||
+        bytes.size() > fixture_image_size - (address - image_address)) {
+        return false;
+    }
+    const auto offset = static_cast<std::size_t>(address - image_address);
     if (!fail || fixture.write_failure_after_copy) {
-        std::memcpy(reinterpret_cast<void*>(address), bytes.data(), bytes.size());
+        std::memcpy(fixture.image + offset, bytes.data(), bytes.size());
     }
     apply_fixture_mutation(fixture, attempt);
     return !fail;
@@ -256,7 +269,8 @@ struct TestDispatchPlatform {
     }
 
     [[nodiscard]] static const F4SE::TrampolineInterface* trampoline() noexcept {
-        return reinterpret_cast<const F4SE::TrampolineInterface*>(std::uintptr_t{1});
+        alignas(std::uintptr_t) static std::byte storage{};
+        return reinterpret_cast<const F4SE::TrampolineInterface*>(std::addressof(storage));
     }
 
     [[nodiscard]] bool bindings_available() const noexcept { return fixture_bindings(&fixture); }
@@ -276,6 +290,7 @@ struct TestDispatchPlatform {
     [[nodiscard]] bool publish_originals([[maybe_unused]] SeededOriginal helper,
         [[maybe_unused]] RemapOriginal remap,
         [[maybe_unused]] MainMessageLoopOriginal main_loop) const noexcept {
+        ++fixture.publish_calls;
         ui_capture_test::set_original(&fixture_helper_original);
         ui_capture_test::set_remap_original(&fixture_remap_original);
         return pipeline.publish_main_original(&fixture_main_original);
@@ -305,8 +320,10 @@ struct TestDispatchPlatform {
         return reinterpret_cast<std::uintptr_t>(&remap_button_interceptor);
     }
 
-    [[nodiscard]] static std::uintptr_t main_wrapper() noexcept {
-        return reinterpret_cast<std::uintptr_t>(&main_message_loop_wrapper);
+    [[nodiscard]] std::uintptr_t main_wrapper() const noexcept {
+        return fixture.zero_main_wrapper
+                   ? std::uintptr_t{0}
+                   : reinterpret_cast<std::uintptr_t>(&main_message_loop_wrapper);
     }
 };
 
@@ -342,8 +359,11 @@ void initialize_install_fixture(ProductionInstallFixture& fixture) {
     fixture.precommit = true;
     fixture.allocation_available = true;
     fixture.change_helper_guard_on_pin = false;
+    fixture.zero_main_wrapper = false;
     fixture.bindings_calls = 0;
     fixture.interface_calls = 0;
+    fixture.pin_calls = 0;
+    fixture.publish_calls = 0;
     fixture.writes = 0;
     fixture.flushes = 0;
     fixture.fail_write_attempt = 0;
@@ -564,7 +584,7 @@ TEST_CASE("fallout4.native_dispatch.production_installer_preparation_and_precomm
     fixture.pin = false;
     check(run_production_fixture_install(fixture) ==
                   NativeDispatchInstall::unavailable_before_attempt &&
-              fixture.writes == 0,
+              fixture.pin_calls == 1 && fixture.publish_calls == 0 && fixture.writes == 0,
         "actual installer module-pin refusal causes zero site writes");
     initialize_install_fixture(fixture);
     fixture.precommit = false;
@@ -578,6 +598,78 @@ TEST_CASE("fallout4.native_dispatch.production_installer_preparation_and_precomm
                   NativeDispatchInstall::unavailable_before_attempt &&
               fixture.writes == 0,
         "actual installer detects a changed site guard during precommit and performs zero writes");
+}
+
+TEST_CASE("fallout4.native_dispatch.production_installer_rejects_unreadable_host_pages",
+    "[component][fallout4][native_dispatch]") {
+    ScopedDispatchState const dispatch_state;
+    TestFixtureScope scope;
+    scope.setup();
+    REQUIRE(scope.valid());
+    auto& fixture = scope.fixture;
+    initialize_install_fixture(fixture);
+    DWORD previous_protection{};
+
+    SECTION("preflight rejects an inaccessible manager slot") {
+        REQUIRE(VirtualProtect(fixture.image + native_dispatch_manager_slot_rva,
+                    sizeof(std::uintptr_t),
+                    PAGE_NOACCESS,
+                    &previous_protection) != FALSE);
+        CHECK(run_production_fixture_install(fixture) ==
+              NativeDispatchInstall::unavailable_before_attempt);
+    }
+
+    SECTION("preflight does not consume the guard flag on an instruction signature") {
+        auto* const site = fixture.image + native_dispatch_helper_rva;
+        REQUIRE(
+            VirtualProtect(site, 1U, PAGE_READWRITE | PAGE_GUARD, &previous_protection) != FALSE);
+        CHECK(run_production_fixture_install(fixture) ==
+              NativeDispatchInstall::unavailable_before_attempt);
+        MEMORY_BASIC_INFORMATION region{};
+        REQUIRE(VirtualQuery(site, &region, sizeof(region)) == sizeof(region));
+        CHECK((region.Protect & PAGE_GUARD) != 0U);
+    }
+
+    SECTION("precommit rechecks a page that became inaccessible after preflight") {
+        TestDispatchPlatform platform{.fixture = fixture, .pipeline = *fixture.pipeline};
+        TestDispatchOperations operations{platform};
+        REQUIRE(operations.preflight());
+        REQUIRE(operations.prepare());
+        REQUIRE(operations.pin_and_publish());
+        REQUIRE(VirtualProtect(fixture.image + native_dispatch_remap_button_rva,
+                    1U,
+                    PAGE_NOACCESS,
+                    &previous_protection) != FALSE);
+        CHECK_FALSE(operations.precommit());
+    }
+
+    CHECK(fixture.writes == 0U);
+    CHECK(native_dispatch_test::fatal_control_flow_count() == 0);
+}
+
+TEST_CASE("fallout4.native_dispatch.production_pin_and_publish_validates_gateways_before_pinning",
+    "[component][fallout4][native_dispatch]") {
+    ScopedDispatchState const dispatch_state;
+    TestFixtureScope scope;
+    scope.setup();
+    if (!scope.valid()) {
+        return;
+    }
+    auto& fixture = scope.fixture;
+
+    initialize_install_fixture(fixture);
+    fixture.zero_main_wrapper = true;
+    TestDispatchPlatform platform{
+        .fixture = fixture,
+        .pipeline = *fixture.pipeline,
+    };
+    TestDispatchOperations operations{platform};
+    check(operations.preflight(), "preflight validates host image before failed preparation");
+    check(!operations.prepare(),
+        "preparation rejects zero main wrapper after allocating the branch pool");
+    check(!operations.pin_and_publish() && fixture.pin_calls == 0 && fixture.publish_calls == 0 &&
+              !operations.precommit(),
+        "pin_and_publish rejects uninitialized gateway addresses before pinning the module");
 }
 
 TEST_CASE("fallout4.native_dispatch.production_installer_successful_install_order",
