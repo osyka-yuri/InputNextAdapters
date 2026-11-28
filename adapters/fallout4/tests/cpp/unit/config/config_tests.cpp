@@ -20,6 +20,7 @@ void require(bool condition, std::string_view message) {
 bool same_config(const fallout4_adapter::Config& left,
     const fallout4_adapter::Config& right) noexcept {
     if (left.slot != right.slot || left.diagnostics != right.diagnostics ||
+        left.allow_keyboard_with_gamepad != right.allow_keyboard_with_gamepad ||
         left.policy.enabled != right.policy.enabled ||
         left.policy.trigger_scale != right.policy.trigger_scale ||
         left.policy.body_scale != right.policy.body_scale ||
@@ -88,8 +89,17 @@ TEST_CASE("fallout4.config.partial_settings_and_default_step_profiles",
                 &error) == ConfigStatus::loaded,
         "omitted settings use built-in defaults");
     require(config.slot == 2 && !config.policy.enabled && config.policy.body_scale == 0.4F &&
-                config.policy.effects.body_enabled && config.policy.effects.triggers_enabled,
+                config.policy.effects.body_enabled && config.policy.effects.triggers_enabled &&
+                config.allow_keyboard_with_gamepad,
         "explicit settings parse and omitted global controls retain defaults");
+    require(parse_config("[General]\nAllowKeyboardWithGamepad=false\n", config, &error) ==
+                    ConfigStatus::loaded &&
+                !config.allow_keyboard_with_gamepad,
+        "AllowKeyboardWithGamepad parses boolean opt-out cleanly");
+    require(parse_config("[General]\nAllowKeyboardWithGamepad=maybe\n", config, &error) ==
+                    ConfigStatus::invalid &&
+                !config.allow_keyboard_with_gamepad,
+        "invalid AllowKeyboardWithGamepad leaves parsed configuration unchanged");
     require(config.policy.effects.leds.detection_hidden_score == 0 &&
                 config.policy.effects.leds.detection_alert_score == 100,
         "omitted LED overrides retain the default detection color range");

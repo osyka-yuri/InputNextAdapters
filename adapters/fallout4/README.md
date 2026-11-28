@@ -41,6 +41,7 @@ Keep the package's notices and licenses under `licenses/` with the plugin. Use o
 | --- | --- | --- |
 | `General / Slot` | `0` | InputNext slot, 0–3 |
 | `General / Enabled` | `true` | Enable the adapter |
+| `General / AllowKeyboardWithGamepad` | `true` | Allow keyboard input alongside the gamepad while the adapter is enabled |
 | `Effects / TriggerScale` | `0.65` | Trigger strength, 0–1 |
 | `Effects / BodyScale` | `0.65` | Body strength, 0–1 |
 | `Effects / BodyEnabled` | `true` | Enable body feedback |

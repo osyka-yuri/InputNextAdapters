@@ -82,6 +82,7 @@ if(INPUTNEXT_FALLOUT4_BUILD_TESTS)
     add_subdirectory(tests/cpp/integration/runtime_package)
     add_subdirectory(tests/cpp/component/native_observation)
     add_subdirectory(tests/cpp/unit/native_animation)
+    add_subdirectory(tests/cpp/unit/native_keyboard_bypass)
     include("${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cmake/RegisterCases.cmake")
 endif()
 

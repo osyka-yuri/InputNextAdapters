@@ -1,3 +1,5 @@
+#include "common/native/byte_patch.hpp"
+#include "common/native/startup_patch.hpp"
 #include "cpp/component/native_dispatch/support.hpp"
 #include "cpp/component/native_ui_capture/ui_capture_test.hpp"
 #include "native/bindings.hpp"
@@ -5,12 +7,15 @@
 #include "native/owner.hpp"
 #include "support.hpp"
 
+#include <fallout4_adapter/config.hpp>
+
 #include <RE/B/BSTEvent.h>
 #include <RE/C/CurrentRadiationSourceCount.h>
 
 #include <array>
 #include <atomic>
 #include <filesystem>
+#include <memory>
 #include <new>
 
 #include <catch2/catch_test_macros.hpp>
@@ -235,6 +240,76 @@ TEST_CASE("fallout4.native_owner.owner_startup_start_output_exception_safety",
                   !native_dispatch_test::callback_active(),
             "injected exception via output port start hook returns failed_before_callbacks");
     }
+}
+
+TEST_CASE("fallout4.native_owner.optional_keyboard_patch_startup",
+    "[component][fallout4][native_owner]") {
+    using inputnext::adapters::native::complete_startup_patch;
+    using inputnext::adapters::native::PatchTransactionStatus;
+
+    Environment const environment;
+    const auto config = std::make_unique<Config>();
+    OwnerStartupFixture startup{};
+    auto patch_status = PatchTransactionStatus::write_failed_partial;
+    auto expected_start = OwnerStart::active;
+    auto expected_final = OwnerStart::active;
+    bool expect_install = true;
+
+    SECTION("legacy INI disables the whole adapter") {
+        REQUIRE(parse_config("[General]\nEnabled=false\n", *config) == ConfigStatus::loaded);
+        CHECK(config->allow_keyboard_with_gamepad);
+        expect_install = false;
+    }
+    SECTION("adapter is active with keyboard patch explicitly disabled") {
+        config->allow_keyboard_with_gamepad = false;
+        expect_install = false;
+    }
+    SECTION("listener failure leaves the owner inert before patch installation") {
+        startup.listener = false;
+        expected_start = OwnerStart::retained_inert;
+        expected_final = OwnerStart::retained_inert;
+        expect_install = false;
+    }
+    SECTION("successful installation keeps the owner active") {
+        patch_status = PatchTransactionStatus::applied;
+    }
+    SECTION("complete rollback keeps the owner active") {
+        patch_status = PatchTransactionStatus::write_failed_rolled_back;
+    }
+    SECTION("incomplete rollback deactivates the pinned owner") {
+        expected_final = OwnerStart::retained_inert;
+    }
+
+    native_dispatch_test::reset();
+    ui_capture_test::reset(714);
+    startup_main_calls.store(0, std::memory_order_relaxed);
+    native_dispatch_test::set_main_message_loop_original(startup_main_message_loop_original());
+    native_dispatch_test::set_install_ready();
+    const auto services = startup_services(startup);
+    StartupServicesBinding const services_binding{services};
+    const auto owner = make_test_owner(*config);
+    const auto started = owner->start(std::filesystem::path{L"C:\\InputNext\\runtime.dll"});
+    REQUIRE(started == expected_start);
+
+    unsigned install_calls{};
+    const auto final_state = complete_startup_patch(
+        started,
+        config->keyboard_bypass_enabled(),
+        [&] noexcept {
+            ++install_calls;
+            return patch_status;
+        },
+        [&owner] noexcept { owner->deactivate_after_keyboard_patch_failure(); });
+
+    CHECK(install_calls == (expect_install ? 1U : 0U));
+    CHECK(final_state == expected_final);
+    const bool inert = expected_final == OwnerStart::retained_inert;
+    CHECK(NativeOwnerTestAccess::inert(*owner) == inert);
+    CHECK(NativeOwnerTestAccess::stopping(*owner) == inert);
+    CHECK(startup.error_calls == (inert ? 1U : 0U));
+    CHECK(NativeOwnerTestAccess::callbacks_escaped(*owner));
+    native_dispatch_test::invoke_main(nullptr);
+    CHECK(startup_main_calls.load(std::memory_order_relaxed) == 1U);
 }
 
 TEST_CASE("fallout4.native_owner.led_bindings_reject_unvalidated_host",

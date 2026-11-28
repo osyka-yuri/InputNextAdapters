@@ -32,6 +32,7 @@ std::string_view trim(std::string_view text) noexcept {
 bool same_config(const fallout4_adapter::Config& left,
     const fallout4_adapter::Config& right) noexcept {
     if (left.slot != right.slot || left.diagnostics != right.diagnostics ||
+        left.allow_keyboard_with_gamepad != right.allow_keyboard_with_gamepad ||
         left.policy.enabled != right.policy.enabled ||
         left.policy.trigger_scale != right.policy.trigger_scale ||
         left.policy.body_scale != right.policy.body_scale ||
@@ -132,9 +133,10 @@ TEST_CASE("fallout4.config.shipped_ini_fixtures_and_defaults", "[integration][fa
     require(has_setting(reference_ini, {.section = "Effects", .key = "AudioHapticsEnabled"}),
         "reference INI documents the optional audio-haptics opt-out");
 
-    constexpr std::array<IniSetting, 9> required_globals{{
+    constexpr std::array<IniSetting, 10> required_globals{{
         {.section = "General", .key = "Slot"},
         {.section = "General", .key = "Enabled"},
+        {.section = "General", .key = "AllowKeyboardWithGamepad"},
         {.section = "Effects", .key = "TriggerScale"},
         {.section = "Effects", .key = "BodyScale"},
         {.section = "Effects", .key = "BodyEnabled"},
@@ -146,6 +148,8 @@ TEST_CASE("fallout4.config.shipped_ini_fixtures_and_defaults", "[integration][fa
     for (const auto& setting : required_globals) {
         require(has_setting(working_ini, setting), "working INI documents every global setting");
     }
+    require(has_setting(reference_ini, {.section = "General", .key = "AllowKeyboardWithGamepad"}),
+        "reference INI documents the keyboard-with-gamepad option");
     constexpr std::array required_body_fields{"Enabled",
         "HDScale",
         "ClassicScale",

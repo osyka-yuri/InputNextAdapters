@@ -26,6 +26,7 @@ constexpr std::size_t maximum_config_bytes = std::size_t{16} * 1024;
 enum class GlobalField : std::uint8_t {
     slot,
     enabled,
+    allow_keyboard_with_gamepad,
     trigger_scale,
     body_scale,
     resource_cues,
@@ -58,6 +59,9 @@ struct GlobalDescriptor {
 constexpr std::array global_descriptors{
     GlobalDescriptor{.section = "General", .key = "Slot", .field = GlobalField::slot},
     GlobalDescriptor{.section = "General", .key = "Enabled", .field = GlobalField::enabled},
+    GlobalDescriptor{.section = "General",
+        .key = "AllowKeyboardWithGamepad",
+        .field = GlobalField::allow_keyboard_with_gamepad},
     GlobalDescriptor{.section = "Effects",
         .key = "TriggerScale",
         .field = GlobalField::trigger_scale},
@@ -256,6 +260,8 @@ bool assign_global(GlobalField field, std::string_view value, Config& config) no
     }
     case GlobalField::enabled:
         return boolean(value, config.policy.enabled);
+    case GlobalField::allow_keyboard_with_gamepad:
+        return boolean(value, config.allow_keyboard_with_gamepad);
     case GlobalField::trigger_scale:
         return bounded_float(value, 0.0F, 1.0F, config.policy.trigger_scale);
     case GlobalField::body_scale:

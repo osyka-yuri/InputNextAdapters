@@ -19,6 +19,15 @@ inline void fallback_diagnostic_log() noexcept {
 } // namespace detail
 
 template <class... Args>
+void log_info(std::format_string<Args...> fmt, Args&&... args) noexcept {
+    try {
+        REX::INFO{fmt, std::forward<Args>(args)...};
+    } catch (...) {
+        detail::fallback_diagnostic_log();
+    }
+}
+
+template <class... Args>
 void log_warn(std::format_string<Args...> fmt, Args&&... args) noexcept {
     try {
         REX::WARN{fmt, std::forward<Args>(args)...};

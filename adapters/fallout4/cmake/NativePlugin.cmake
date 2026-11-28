@@ -39,6 +39,7 @@ add_library(InputNextFallout4 SHARED
     "${_fallout4_generated_dir}/commonlibf4-plugin.cpp"
     src/plugin.cpp
     src/native/dispatch.cpp
+    src/native/keyboard_bypass.cpp
     src/native/owner.cpp
     src/native/owner_services.cpp
     src/native/owner_pipeline.cpp

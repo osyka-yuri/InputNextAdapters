@@ -1,4 +1,6 @@
+#include "common/native/startup_patch.hpp"
 #include "native/dispatch.hpp"
+#include "native/keyboard_bypass.hpp"
 #include "native/owner.hpp"
 #include "native/ui_capture.hpp"
 #include "native/ui_capture_abi.hpp"
@@ -16,6 +18,8 @@
 #ifdef ERROR
 #    undef ERROR
 #endif
+
+#include "native/diagnostic_logging.hpp"
 
 #include <algorithm>
 #include <cstddef>
@@ -168,6 +172,16 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* interfaces) {
             fallout4_adapter::native::disable_ui_capture();
             return false;
         }
+
+        const bool keyboard_bypass_enabled = config.keyboard_bypass_enabled();
+        if (!keyboard_bypass_enabled) {
+            fallout4_adapter::native::log_info(
+                "Fallout 4 keyboard-with-gamepad bypass disabled by configuration.");
+        }
+        std::ignore = inputnext::adapters::native::complete_startup_patch(started,
+            keyboard_bypass_enabled,
+            fallout4_adapter::native::install_keyboard_bypass,
+            [&owner] noexcept { owner->deactivate_after_keyboard_patch_failure(); });
 
         // Active and callback-escaped inert owners stay bound to the pinned plugin module.
         std::ignore = owner.release();

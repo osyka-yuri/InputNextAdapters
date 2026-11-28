@@ -124,6 +124,11 @@ OwnerStart NativeOwner::start(const std::filesystem::path& absolute_runtime_path
     }
 }
 
+void NativeOwner::deactivate_after_keyboard_patch_failure() noexcept {
+    pipeline_.enter_inert("Keyboard bypass rollback incomplete. The pinned owner is inert. "
+                          "Restart Fallout 4.");
+}
+
 void F4SEAPI NativeOwner::message_callback(F4SE::MessagingInterface::Message* message) {
     auto* owner = active_owner.load(std::memory_order_acquire);
     if (owner && message && !owner->pipeline().inert()) {

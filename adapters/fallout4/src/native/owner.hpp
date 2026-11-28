@@ -40,6 +40,7 @@ public:
     NativeOwner& operator=(NativeOwner&&) = delete;
 
     [[nodiscard]] OwnerStart start(const std::filesystem::path& absolute_runtime_path) noexcept;
+    void deactivate_after_keyboard_patch_failure() noexcept;
 
     RE::BSEventNotifyControl ProcessEvent(const WeaponFiredEvent& event,
         RE::BSTEventSource<WeaponFiredEvent>* event_source) override;

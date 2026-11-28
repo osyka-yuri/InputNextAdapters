@@ -12,6 +12,11 @@ struct Config {
     PolicyConfig policy{};
     std::uint32_t slot{};
     bool diagnostics{};
+    bool allow_keyboard_with_gamepad{true};
+
+    [[nodiscard]] bool keyboard_bypass_enabled() const noexcept {
+        return policy.enabled && allow_keyboard_with_gamepad;
+    }
 };
 
 enum class ConfigStatus : std::uint8_t { loaded, missing, invalid, io_error };
