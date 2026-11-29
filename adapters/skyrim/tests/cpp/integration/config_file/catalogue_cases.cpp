@@ -58,7 +58,8 @@ void working_config_catalogue(const std::filesystem::path& working_path) {
     std::set<std::string> root_keys{"ControllerSlot",
         "RumbleScale",
         "BodyEnabled",
-        "RespectGameVibration"};
+        "RespectGameVibration",
+        "AllowKeyboardWithGamepad"};
 #ifndef INPUTNEXT_SKYRIM_LE_CONFIG
     root_keys.emplace("TriggerScale");
     root_keys.emplace("TriggersEnabled");

@@ -124,6 +124,10 @@ void NativeOwner::message_callback(SKSE::MessagingInterface::Message* message) {
     }
 }
 
+void NativeOwner::deactivate_after_keyboard_patch_failure() noexcept {
+    enter_inert();
+}
+
 void NativeOwner::enter_inert() noexcept {
     if (inert_.exchange(true, std::memory_order_acq_rel)) {
         return;

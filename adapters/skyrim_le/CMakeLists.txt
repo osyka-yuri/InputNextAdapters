@@ -47,6 +47,7 @@ target_compile_definitions(skyrim_config PRIVATE INPUTNEXT_SKYRIM_LE_CONFIG=1)
 if(INPUTNEXT_SKYRIM_LE_BUILD_TESTS)
     target_compile_definitions(skyrim_config_unit_tests PRIVATE INPUTNEXT_SKYRIM_LE_CONFIG=1)
     add_subdirectory(tests/cpp/unit/diagnostics)
+    add_subdirectory(tests/cpp/unit/native_keyboard_bypass)
     inputnext_register_case_tests(
         TARGET skyrim_native_config_file_tests
         PREFIX skyrim_config_files

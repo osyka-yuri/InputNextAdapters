@@ -75,6 +75,7 @@ ConfigCatalogue expected_reference_catalogue() {
         "BodyEnabled",
         "AudioHapticsEnabled",
         "RespectGameVibration",
+        "AllowKeyboardWithGamepad",
     };
 #ifndef INPUTNEXT_SKYRIM_LE_CONFIG
     root_keys.emplace("TriggerScale");

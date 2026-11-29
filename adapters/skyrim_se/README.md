@@ -27,6 +27,8 @@ Adaptive triggers and vibration for Skyrim Special Edition and Anniversary Editi
 | GOG | 1.6.659, 1.6.1170, 1.6.1179 |
 | Epic Games Store | 1.6.678 |
 
+The Epic version passes the plugin's version check. Official SKSE supports Steam and GOG editions. [SKSE compatibility](https://skse.silverlock.org/)
+
 VR is unsupported. DLC is optional. DualSense and DualSense Edge require USB for feedback; HD haptics also require the controller's audio device to be available.
 
 ## Installation
@@ -52,6 +54,9 @@ The INI is read at startup. Restart Skyrim after editing it. Missing settings us
 | `AudioHapticsEnabled` | `true` | Use compiled audio profiles and optional bank overrides |
 | `TriggersEnabled` | `true` | Enable adaptive triggers |
 | `RespectGameVibration` | `true` | Follow Skyrim's Vibration option for body effects |
+| `AllowKeyboardWithGamepad` | `true` | Allow keyboard input alongside the gamepad on supported runtimes when both input sites match |
+
+The keyboard patch uses exact signatures checked against the Steam 1.7.104.0 executable. The other listed runtimes use a scan for two matching instruction sequences. Validation against those executables is pending. If the startup checks fail, InputNext skips the patch and logs the reason.
 
 The independent `[LED]` group controls timed health feedback and a blue-to-magenta gradient while actually sneaking. Unavailable detection data suppresses stealth; raw score endpoints may need tuning. See [lightbar settings, priorities and source limits](../../docs/leds.md).
 

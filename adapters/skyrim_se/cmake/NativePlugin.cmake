@@ -47,12 +47,14 @@ add_commonlibsse_plugin(InputNextSkyrim
         "1.6.678.2"
     SOURCES
         src/plugin.cpp
+        src/native/keyboard_bypass.cpp
         src/native/owner.cpp
         src/native/owner/worker.cpp
         src/native/owner/tasks.cpp
         src/native/owner/subscriptions.cpp
         src/native/events.cpp
 )
+target_include_directories(InputNextSkyrim PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(InputNextSkyrim PRIVATE skyrim_session skyrim_config skyrim_native_observation)
 target_precompile_headers(InputNextSkyrim PRIVATE "src/native/plugin_pch.hpp")
 set_target_properties(InputNextSkyrim PROPERTIES

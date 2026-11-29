@@ -169,6 +169,10 @@ void NativeOwner::on_message(const SKSEMessagingInterface::Message& message) noe
     }
 }
 
+void NativeOwner::deactivate_after_keyboard_patch_failure() noexcept {
+    enter_inert("keyboard bypass rollback incomplete, restart Skyrim");
+}
+
 void NativeOwner::enter_inert(const char* reason) noexcept {
     if (inert_.exchange(true, std::memory_order_acq_rel)) {
         return;

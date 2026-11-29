@@ -422,6 +422,7 @@ enum class RootField : std::uint8_t {
     audio_haptics_enabled,
     triggers_enabled,
     respect_game_vibration,
+    allow_keyboard_with_gamepad,
 };
 
 struct RootKeyDescriptor {
@@ -464,6 +465,11 @@ constexpr std::array root_key_descriptors{
     RootKeyDescriptor{
         .key = "RespectGameVibration",
         .field = RootField::respect_game_vibration,
+        .expected = "Expected true or false.",
+    },
+    RootKeyDescriptor{
+        .key = "AllowKeyboardWithGamepad",
+        .field = RootField::allow_keyboard_with_gamepad,
         .expected = "Expected true or false.",
     },
 };
@@ -513,6 +519,8 @@ struct ParseState {
         return parse_boolean(value, config.effects.triggers_enabled);
     case RootField::respect_game_vibration:
         return parse_boolean(value, config.effects.respect_game_vibration);
+    case RootField::allow_keyboard_with_gamepad:
+        return parse_boolean(value, config.allow_keyboard_with_gamepad);
     }
     return false;
 }

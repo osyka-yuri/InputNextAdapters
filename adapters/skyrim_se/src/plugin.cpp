@@ -1,4 +1,7 @@
+#include "common/native/startup_patch.hpp"
+#include "native/keyboard_bypass.hpp"
 #include "native/owner.hpp"
+#include "native/runtime_version.hpp"
 #include <inputnext_adapters/audio_haptics.hpp>
 #include <skyrim_adapter/audio_haptics.hpp>
 #include <skyrim_adapter/native/config.hpp>
@@ -11,7 +14,6 @@
 #include <Windows.h>
 
 #include <algorithm>
-#include <array>
 #include <cstddef>
 #include <filesystem>
 #include <new>
@@ -20,21 +22,11 @@
 #include <vector>
 
 namespace {
-[[nodiscard]] bool supported_runtime(REL::Version version) noexcept {
-    constexpr std::array supported{
-        // Steam (x.x.x.0)
-        REL::Version{1, 5, 97, 0},
-        REL::Version{1, 6, 1170, 0},
-        REL::Version{1, 6, 1179, 0},
-        REL::Version{1, 7, 104, 0},
-        // GOG (x.x.x.1)
-        REL::Version{1, 6, 659, 1},
-        REL::Version{1, 6, 1170, 1},
-        REL::Version{1, 6, 1179, 1},
-        // Epic Games Store (x.x.x.2)
-        REL::Version{1, 6, 678, 2},
-    };
-    return std::ranges::find(supported, version) != supported.end();
+[[nodiscard]] skyrim_adapter::native::GameVersion game_version(REL::Version version) noexcept {
+    return {.major = version.major(),
+        .minor = version.minor(),
+        .patch = version.patch(),
+        .build = version.build()};
 }
 
 [[nodiscard]] std::optional<std::filesystem::path> executable_folder() noexcept {
@@ -71,7 +63,11 @@ namespace {
 } // namespace
 
 SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* interfaces) {
-    if (!interfaces || interfaces->IsEditor() || !supported_runtime(interfaces->RuntimeVersion())) {
+    if (!interfaces || interfaces->IsEditor()) {
+        return false;
+    }
+    const auto runtime_version = game_version(interfaces->RuntimeVersion());
+    if (!skyrim_adapter::native::is_supported_runtime(runtime_version)) {
         return false;
     }
 
@@ -146,6 +142,22 @@ SKSE_PLUGIN_LOAD(const SKSE::LoadInterface* interfaces) {
             delete owner;
             return false;
         }
+
+        if (!config.allow_keyboard_with_gamepad) {
+            try {
+                SKSE::log::info("Keyboard-with-gamepad bypass disabled by configuration.");
+            } catch (...) {
+                OutputDebugStringA(
+                    "InputNext Skyrim: keyboard bypass configuration log write failed.\n");
+            }
+        }
+        static_cast<void>(inputnext::adapters::native::complete_startup_patch(
+            started,
+            config.allow_keyboard_with_gamepad,
+            [runtime_version] noexcept {
+                return skyrim_adapter::native::install_keyboard_bypass(runtime_version);
+            },
+            [owner] noexcept { owner->deactivate_after_keyboard_patch_failure(); }));
 
         // Successful and callback-escaped inert owners intentionally remain process-bound.
         return true;

@@ -21,6 +21,7 @@ skyrim_enable_checks(skyrim_le_observation PRODUCTION)
 add_library(InputNextSkyrimLE SHARED
     src/InputNextSkyrimLE.def
     src/native/diagnostics.cpp
+    src/native/keyboard_bypass.cpp
     src/native/owner.cpp
     src/native/owner/worker.cpp
     src/native/owner/tasks.cpp
@@ -29,9 +30,17 @@ add_library(InputNextSkyrimLE SHARED
     src/native/events.cpp
     src/plugin.cpp
 )
-target_include_directories(InputNextSkyrimLE PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_include_directories(InputNextSkyrimLE PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
+    "${CMAKE_CURRENT_SOURCE_DIR}/.."
+)
 
-target_link_libraries(InputNextSkyrimLE PRIVATE skyrim_le_observation skyrim_config skyrim_session skyrim_le_sdk)
+target_link_libraries(InputNextSkyrimLE PRIVATE
+    skyrim_le_observation
+    skyrim_config
+    skyrim_session
+    skyrim_le_sdk
+)
 set_target_properties(InputNextSkyrimLE PROPERTIES
     OUTPUT_NAME "InputNextSkyrimLE"
     PREFIX ""

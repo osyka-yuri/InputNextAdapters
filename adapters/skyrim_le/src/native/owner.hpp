@@ -39,6 +39,7 @@ public:
         PluginHandle plugin_handle,
         const SKSETaskInterface& task_interface,
         const SKSEMessagingInterface& messaging_interface) noexcept;
+    void deactivate_after_keyboard_patch_failure() noexcept;
     void on_message(const SKSEMessagingInterface::Message& message) noexcept;
 
     EventResult ReceiveEvent(SKSEActionEvent* event,

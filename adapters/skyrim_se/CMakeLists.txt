@@ -53,6 +53,7 @@ if(INPUTNEXT_SKYRIM_BUILD_TESTS)
              "${CMAKE_CURRENT_SOURCE_DIR}/InputNextSkyrim.reference.ini"
         LABELS integration skyrim_se config
     )
+    add_subdirectory(tests/cpp/unit/native_keyboard_bypass)
 endif()
 
 if(INPUTNEXT_SKYRIM_BUILD_PLUGIN)

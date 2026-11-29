@@ -1,4 +1,7 @@
+#include "common/native/startup_patch.hpp"
 #include "native/diagnostics.hpp"
+#include "native/keyboard_bypass.hpp"
+#include "native/keyboard_bypass_plan.hpp"
 #include "native/owner.hpp"
 #include "native/skse_sdk.hpp"
 
@@ -22,6 +25,7 @@
 namespace {
 constexpr const char* plugin_name = "InputNextSkyrimLE";
 constexpr std::uint32_t plugin_version = 1;
+static_assert(skyrim_adapter::native::supported_runtime_version == RUNTIME_VERSION_1_9_32_0);
 
 [[nodiscard]] bool compatible(const SKSEInterface* skse) noexcept {
     return skse != nullptr && skse->isEditor == 0 &&
@@ -168,10 +172,21 @@ extern "C" bool __cdecl SKSEPlugin_Load(const SKSEInterface* skse) {
             return false;
         }
 
+        if (!config.allow_keyboard_with_gamepad) {
+            skyrim_adapter::native::diagnostics::write("keyboard_bypass=disabled_by_config");
+        }
+        const auto final_state = inputnext::adapters::native::complete_startup_patch(
+            started,
+            config.allow_keyboard_with_gamepad,
+            [runtime_version = skse->runtimeVersion] noexcept {
+                return skyrim_adapter::native::install_keyboard_bypass(runtime_version);
+            },
+            [&owner] noexcept { owner->deactivate_after_keyboard_patch_failure(); });
+
         // Callback-visible owners remain process-bound.
         std::ignore = owner.release();
         skyrim_adapter::native::diagnostics::write("plugin_load=accepted owner_state=",
-            started == skyrim_adapter::native::OwnerStart::active ? "active" : "inert");
+            final_state == skyrim_adapter::native::OwnerStart::active ? "active" : "inert");
 
         return true;
     } catch (...) {

@@ -44,6 +44,7 @@ The INI is read at startup. Restart Skyrim after editing it. Missing settings us
 | `BodyEnabled` | `true` | Enable body effects |
 | `AudioHapticsEnabled` | `true` | Use compiled audio profiles and optional bank overrides |
 | `RespectGameVibration` | `true` | Follow Skyrim's Vibration option for body effects |
+| `AllowKeyboardWithGamepad` | `true` | Allow keyboard input alongside the gamepad |
 
 The independent `[LED]` group controls health feedback. LE has no stealth colors. See [lightbar settings](../../docs/leds.md).
 

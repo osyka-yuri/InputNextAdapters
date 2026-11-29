@@ -10,6 +10,7 @@ bool same_config(const skyrim_adapter::native::NativeConfig& left,
     const skyrim_adapter::native::NativeConfig& right) {
     if (left.slot != right.slot || left.trigger_scale != right.trigger_scale ||
         left.rumble_scale != right.rumble_scale ||
+        left.allow_keyboard_with_gamepad != right.allow_keyboard_with_gamepad ||
         left.effects.body_enabled != right.effects.body_enabled ||
         left.effects.triggers_enabled != right.effects.triggers_enabled ||
         left.effects.audio_haptics_enabled != right.effects.audio_haptics_enabled ||
@@ -75,6 +76,7 @@ std::unique_ptr<skyrim_adapter::native::NativeConfig> make_sample_prior_config()
     prior.effects.triggers_enabled = false;
     prior.effects.audio_haptics_enabled = false;
     prior.effects.respect_game_vibration = false;
+    prior.allow_keyboard_with_gamepad = false;
     prior.effects.leds.health_hold_ms = 1500;
     prior.effects.leds.healing_transition_ms = 75;
     prior.effects.leds.critical_enter = 0.15F;

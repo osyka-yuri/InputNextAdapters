@@ -26,6 +26,7 @@ TEST_CASE("skyrim.config.defaults_and_root_values", "[unit][skyrim][config]") {
     CHECK(config.effects.body_enabled);
     CHECK(config.effects.triggers_enabled);
     CHECK(config.effects.respect_game_vibration);
+    CHECK(config.allow_keyboard_with_gamepad);
     REQUIRE(!config.effects.body.empty());
     CHECK(config.effects.body.front().enabled);
     CHECK(config.effects.body.front().hd_scale == 1.0F);
@@ -58,6 +59,19 @@ TEST_CASE("skyrim.config.defaults_and_root_values", "[unit][skyrim][config]") {
     CHECK(config.trigger_scale == 0.1F);
     CHECK(config.rumble_scale == 1.0F);
     CHECK(!config.effects.respect_game_vibration);
+    CHECK(config.allow_keyboard_with_gamepad);
+
+    INFO("Adapter parses AllowKeyboardWithGamepad=false and preserves it transactionally on error");
+    REQUIRE(parse_config("[InputNextSkyrim]\nAllowKeyboardWithGamepad=false\n", config));
+    CHECK(!config.allow_keyboard_with_gamepad);
+    {
+        ConfigError error{};
+        CHECK_FALSE(
+            parse_config("[InputNextSkyrim]\nAllowKeyboardWithGamepad=maybe\n", config, &error));
+        CHECK(error.section == "InputNextSkyrim");
+        CHECK(error.key == "AllowKeyboardWithGamepad");
+        CHECK(!config.allow_keyboard_with_gamepad);
+    }
 }
 
 TEST_CASE("skyrim.config.led_defaults_use_positive_detection_range", "[unit][skyrim][config]") {

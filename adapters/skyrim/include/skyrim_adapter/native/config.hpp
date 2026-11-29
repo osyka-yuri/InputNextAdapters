@@ -14,6 +14,7 @@ struct NativeConfig {
     float trigger_scale{1.0F};
     float rumble_scale{1.0F};
     skyrim_adapter::EffectSettings effects{};
+    bool allow_keyboard_with_gamepad{true};
 };
 
 enum class ConfigStatus : std::uint8_t { loaded, missing, invalid, io_error };
