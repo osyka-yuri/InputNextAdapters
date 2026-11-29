@@ -45,14 +45,6 @@ FetchContent_MakeAvailable("${_commonlibsse_dependency_FETCHCONTENT}")
 
 inputnext_write_dependency_source_receipt(skyrim-se)
 
-if(CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
-    get_target_property(_skyrim_commonlib_interface_options CommonLibSSE INTERFACE_COMPILE_OPTIONS)
-    list(REMOVE_ITEM _skyrim_commonlib_interface_options "/Zc:preprocessor")
-    set_property(TARGET CommonLibSSE PROPERTY INTERFACE_COMPILE_OPTIONS
-        "${_skyrim_commonlib_interface_options}"
-    )
-endif()
-
 if(INPUTNEXT_SKYRIM_ENABLE_ASAN)
     foreach(_skyrim_source_target IN ITEMS fmt spdlog DirectXTK CommonLibSSE)
         inputnext_enable_asan(${_skyrim_source_target})

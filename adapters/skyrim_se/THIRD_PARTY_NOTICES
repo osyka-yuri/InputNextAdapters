@@ -9,9 +9,9 @@ The linked native plugin uses the following upstream components. Exact license
 texts are included beside these notices. Source pins are in
 cmake/NativeDependencies.json.
 
-CommonLibSSE-NG v16.11.1
+CommonLibSSE-NG v16.13.0
 https://github.com/alandtse/CommonLibSSE-NG
-Commit: 5298302831d03a01b3b406f4b7b8128ee3bd7a44
+Commit: 8c12f8228d39bc4858efcda1f1b4b81f69f32904
 GPL-3.0-or-later, with upstream Modding and Linking exceptions.
 licenses/CommonLibSSE-COPYING.txt
 licenses/CommonLibSSE-EXCEPTIONS.md

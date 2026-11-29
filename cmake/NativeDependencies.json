@@ -7,7 +7,7 @@
         {
           "name": "commonlibsse",
           "repository": "https://github.com/alandtse/CommonLibSSE-NG.git",
-          "revision": "5298302831d03a01b3b406f4b7b8128ee3bd7a44",
+          "revision": "8c12f8228d39bc4858efcda1f1b4b81f69f32904",
           "path": "dependencies/skyrim-se/commonlibsse",
           "fetchContent": "CommonLibSSE",
           "patches": [],
