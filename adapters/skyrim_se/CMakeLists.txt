@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 4.4.4)
-project(InputNextSkyrim VERSION 0.1.0 LANGUAGES CXX)
+project(InputNextSkyrim VERSION 0.2.0 LANGUAGES CXX)
 
 include(GNUInstallDirs)
 
