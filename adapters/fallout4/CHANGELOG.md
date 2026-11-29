@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.3.0]
+
+- Allow keyboard and gamepad input together by default while the adapter is enabled. Set `AllowKeyboardWithGamepad=false` to restore the game's input switching.
+- Fix radiation event source handling and equipped-weapon detection for magazine feedback.
+- Validate native addresses and input patch sites before use. Preserve concurrent readers when releasing the capture lock.
+
 ## [0.2.0]
 
 - Add distinct synthesized HD haptics and classic rumble for projectile impacts on metal, stone, wood, and glass.
