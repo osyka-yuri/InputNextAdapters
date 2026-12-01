@@ -154,9 +154,23 @@ TEST_CASE("common.pe_image.parses_valid_pe32_and_pe64_images", "[unit][common][p
             PeAddressKind::writable_data));
         CHECK_FALSE(
             section_contains_rva(active, summary.image_size, 0x4010U, 4U, PeAddressKind::data));
+        CHECK_FALSE(section_contains_rva(active,
+            summary.image_size,
+            0x33FCU,
+            8U,
+            PeAddressKind::writable_data));
+
+        constexpr std::array rwx_section{
+            ImageSectionRange{.rva = 0x1000U,
+                .size = 0x100U,
+                .characteristics =
+                    image_section_read | image_section_write | image_section_execute},
+        };
+        CHECK_FALSE(section_contains_rva(rwx_section, 0x2000U, 0x1010U, 1U, PeAddressKind::code));
     }
 
-    SECTION("parses valid PE64 image including unaligned e_lfanew and placeholder sections") {
+    SECTION(
+        "parses valid PE64 image including unaligned e_lfanew, large headers, and placeholders") {
         constexpr std::array empty_and_padded{
             SyntheticSectionSpec{
                 .virtual_size = 0U,
@@ -175,6 +189,14 @@ TEST_CASE("common.pe_image.parses_valid_pe32_and_pe64_images", "[unit][common][p
         const auto headers = build_synthetic_pe(empty_and_padded, pe64_opts);
         REQUIRE(parse_pe64_sections(headers, parsed_sections, summary) == PeParseStatus::ok);
         CHECK(summary.section_count == 1U);
+
+        // SizeOfHeaders larger than the 4 KiB probe succeeds when all section headers fit.
+        const auto large_declared_headers =
+            build_synthetic_pe(std::span{sample_sections}.subspan(1U),
+                {.size_of_headers = 0x1200U});
+        REQUIRE(parse_pe64_sections(large_declared_headers, parsed_sections, summary) ==
+                PeParseStatus::ok);
+        CHECK(summary.section_count == 3U);
     }
 }
 
@@ -222,6 +244,13 @@ TEST_CASE("common.pe_image.rejects_malformed_headers_and_architecture",
             0x130U + pe_detail::nt_optional_header_offset,
             pe_detail::optional_hdr64_magic);
         CHECK(parse_pe32_sections(wrong_magic_32, parsed_sections, summary) ==
+              PeParseStatus::invalid_optional_header);
+
+        auto wrong_magic_64 = build_synthetic_pe(sample_sections);
+        write_le<std::uint16_t>(wrong_magic_64,
+            0x80U + pe_detail::nt_optional_header_offset,
+            pe_detail::optional_hdr32_magic);
+        CHECK(parse_pe64_sections(wrong_magic_64, parsed_sections, summary) ==
               PeParseStatus::invalid_optional_header);
 
         auto undersized_32 = pe32_defaults();

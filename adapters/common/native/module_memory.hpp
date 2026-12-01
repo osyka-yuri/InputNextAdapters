@@ -1,5 +1,7 @@
 #pragma once
 
+#include "common/native/pe_image.hpp"
+
 #include <Windows.h>
 #ifdef ERROR
 #    undef ERROR
@@ -9,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <span>
 
 namespace inputnext::adapters::native {
 
@@ -82,6 +85,36 @@ namespace detail {
         remaining -= covered;
     }
     return true;
+}
+
+[[nodiscard]] constexpr MemoryAccess memory_access_for_pe_kind(PeAddressKind kind) noexcept {
+    switch (kind) {
+    case PeAddressKind::code:
+        return MemoryAccess::readable_executable;
+    case PeAddressKind::data:
+        return MemoryAccess::readable;
+    case PeAddressKind::writable_data:
+        return MemoryAccess::readable_writable;
+    }
+    return MemoryAccess::readable;
+}
+
+[[nodiscard]] inline bool accessible_pe_rva(std::span<const std::byte> image_bytes,
+    PeRvaExtent extent,
+    PeAddressKind kind) noexcept {
+    const auto base = reinterpret_cast<std::uintptr_t>(image_bytes.data());
+    return !image_bytes.empty() && extent.size != 0U && extent.rva <= image_bytes.size() &&
+           extent.size <= image_bytes.size() - extent.rva && base <= UINTPTR_MAX - extent.rva &&
+           accessible_module_range(image_bytes.data(),
+               base + extent.rva,
+               extent.size,
+               memory_access_for_pe_kind(kind));
+}
+
+[[nodiscard]] inline bool
+pe_span_memory_accessible(const void* context, PeRvaExtent extent, PeAddressKind kind) noexcept {
+    const auto* image = static_cast<const std::span<const std::byte>*>(context);
+    return image != nullptr && accessible_pe_rva(*image, extent, kind);
 }
 
 } // namespace inputnext::adapters::native

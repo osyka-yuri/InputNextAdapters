@@ -72,6 +72,17 @@ struct PeImageSummary {
 
 enum class PeAddressKind : std::uint8_t { code, data, writable_data };
 
+struct PeRvaExtent {
+    std::uint32_t rva{};
+    std::uint32_t size{};
+};
+
+/// Mandatory OS page-accessibility predicate checked before dereferencing target bytes.
+struct PeMemoryAccess {
+    bool (*accessible)(const void* context, PeRvaExtent extent, PeAddressKind kind) noexcept {};
+    const void* context{};
+};
+
 namespace pe_detail {
 
 inline constexpr std::uint16_t dos_signature = 0x5A4DU;

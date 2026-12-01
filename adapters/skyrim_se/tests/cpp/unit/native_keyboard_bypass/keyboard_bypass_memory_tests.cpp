@@ -7,6 +7,7 @@
 
 // Include after Catch2 headers because this pulls <Windows.h>.
 #include "common/native/windows_byte_patch.hpp"
+#include "common/tests/native/virtual_allocation.hpp"
 
 #include <Windows.h>
 
@@ -21,43 +22,9 @@ namespace {
 using namespace inputnext::adapters::native;
 using namespace skyrim_adapter::native;
 using namespace skyrim_adapter::native::tests;
+using inputnext::adapters::native::testing::ScopedVirtualAllocation;
 
 static_assert(BytePatchBackend<ProtectedCodeByteBackend<required_gate_count>>);
-
-class ScopedExecutablePages final {
-public:
-    explicit ScopedExecutablePages(std::size_t size) noexcept
-        : size_(size),
-          memory_(static_cast<std::byte*>(
-              VirtualAlloc(nullptr, size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE))) {}
-
-    ~ScopedExecutablePages() noexcept {
-        if (memory_) {
-            VirtualFree(memory_, 0U, MEM_RELEASE);
-        }
-    }
-
-    ScopedExecutablePages(const ScopedExecutablePages&) = delete;
-    ScopedExecutablePages& operator=(const ScopedExecutablePages&) = delete;
-    ScopedExecutablePages(ScopedExecutablePages&&) = delete;
-    ScopedExecutablePages& operator=(ScopedExecutablePages&&) = delete;
-
-    [[nodiscard]] bool lock_execute_read() const noexcept {
-        if (!memory_) {
-            return false;
-        }
-        DWORD ignored{};
-        return VirtualProtect(memory_, size_, PAGE_EXECUTE_READ, &ignored) != FALSE;
-    }
-
-    [[nodiscard]] std::byte* data() const noexcept { return memory_; }
-
-    [[nodiscard]] std::size_t size() const noexcept { return size_; }
-
-private:
-    std::size_t size_{};
-    std::byte* memory_{};
-};
 
 } // namespace
 
@@ -68,12 +35,12 @@ TEST_CASE("skyrim_se.keyboard_bypass.applies_on_execute_read_memory_and_is_idemp
     const auto page_size = static_cast<std::size_t>(system_info.dwPageSize);
     REQUIRE(page_size >= 4096U);
 
-    const ScopedExecutablePages pages{page_size * 3U};
+    const ScopedVirtualAllocation pages{page_size * 3U, PAGE_READWRITE};
     REQUIRE(pages.data() != nullptr);
 
     auto staging = make_verified_code();
     std::ranges::copy(staging, pages.data());
-    REQUIRE(pages.lock_execute_read());
+    REQUIRE(pages.protect(PAGE_EXECUTE_READ));
 
     const auto base = reinterpret_cast<std::uintptr_t>(pages.data());
     const std::span<const std::byte> code_bytes{pages.data(), pages.size()};

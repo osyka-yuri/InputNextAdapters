@@ -8,6 +8,7 @@
 // Include after Catch2 headers because these pull <Windows.h>.
 #include "common/native/module_memory.hpp"
 #include "common/native/windows_byte_patch.hpp"
+#include "common/tests/native/virtual_allocation.hpp"
 
 #include <Windows.h>
 
@@ -23,6 +24,7 @@ namespace {
 using namespace inputnext::adapters::native;
 using namespace skyrim_adapter::native;
 using namespace skyrim_adapter::native::tests;
+using inputnext::adapters::native::testing::ScopedVirtualAllocation;
 
 static_assert(BytePatchBackend<ProtectedCodeByteBackend<required_gate_count>>);
 
@@ -32,29 +34,15 @@ public:
     static constexpr std::uint32_t code_page_rva = 0x00667000U;
     static constexpr std::uint32_t image_size = code_page_rva + page_size;
 
-    ScopedSparsePe32Image() noexcept
-        : base_(static_cast<std::byte*>(
-              VirtualAlloc(nullptr, image_size, MEM_RESERVE, PAGE_NOACCESS))) {}
-
-    ~ScopedSparsePe32Image() noexcept {
-        if (base_) {
-            VirtualFree(base_, 0U, MEM_RELEASE);
-        }
-    }
-
-    ScopedSparsePe32Image(const ScopedSparsePe32Image&) = delete;
-    ScopedSparsePe32Image& operator=(const ScopedSparsePe32Image&) = delete;
-    ScopedSparsePe32Image(ScopedSparsePe32Image&&) = delete;
-    ScopedSparsePe32Image& operator=(ScopedSparsePe32Image&&) = delete;
-
     [[nodiscard]] bool initialize() const {
-        if (!base_) {
+        auto* const base = reservation_.data();
+        if (!base) {
             return false;
         }
         auto* header_page =
-            static_cast<std::byte*>(VirtualAlloc(base_, page_size, MEM_COMMIT, PAGE_READWRITE));
+            static_cast<std::byte*>(VirtualAlloc(base, page_size, MEM_COMMIT, PAGE_READWRITE));
         auto* code_page = static_cast<std::byte*>(
-            VirtualAlloc(base_ + code_page_rva, page_size, MEM_COMMIT, PAGE_READWRITE));
+            VirtualAlloc(base + code_page_rva, page_size, MEM_COMMIT, PAGE_READWRITE));
         if (!header_page || !code_page) {
             return false;
         }
@@ -79,19 +67,20 @@ public:
             code_span[window_offset + index] = std::byte{window[index]};
         }
 
-        DWORD ignored{};
-        return VirtualProtect(header_page, page_size, PAGE_READONLY, &ignored) != FALSE &&
-               VirtualProtect(code_page, page_size, PAGE_EXECUTE_READ, &ignored) != FALSE;
+        return reservation_.protect({.offset = 0U, .size = page_size}, PAGE_READONLY) &&
+               reservation_.protect({.offset = code_page_rva, .size = page_size},
+                   PAGE_EXECUTE_READ);
     }
 
-    [[nodiscard]] const std::byte* data() const noexcept { return base_; }
+    [[nodiscard]] const std::byte* data() const noexcept { return reservation_.data(); }
 
     [[nodiscard]] const std::byte* code_page() const noexcept {
-        return base_ ? (base_ + code_page_rva) : nullptr;
+        return reservation_.data() ? (reservation_.data() + code_page_rva) : nullptr;
     }
 
 private:
-    std::byte* base_{};
+    ScopedVirtualAllocation reservation_{
+        ScopedVirtualAllocation::reserve(image_size, PAGE_NOACCESS)};
 };
 
 } // namespace

@@ -6,6 +6,7 @@
 // Include after Catch2 headers because these pull <Windows.h>.
 #include "common/native/module_memory.hpp"
 #include "common/native/windows_byte_patch.hpp"
+#include "common/tests/native/virtual_allocation.hpp"
 
 #include <Windows.h>
 
@@ -25,32 +26,7 @@ using inputnext::adapters::native::MemoryAccess;
 using inputnext::adapters::native::PatchByteState;
 using inputnext::adapters::native::PatchTransactionStatus;
 using inputnext::adapters::native::ProtectedCodeByteBackend;
-
-class ScopedVirtualAllocation final {
-public:
-    ScopedVirtualAllocation(std::size_t size, DWORD allocation_type, DWORD protect) noexcept
-        : base_(static_cast<std::byte*>(VirtualAlloc(nullptr, size, allocation_type, protect))) {}
-
-    ~ScopedVirtualAllocation() noexcept {
-        if (base_) {
-            VirtualFree(base_, 0U, MEM_RELEASE);
-        }
-    }
-
-    ScopedVirtualAllocation(const ScopedVirtualAllocation&) = delete;
-    ScopedVirtualAllocation& operator=(const ScopedVirtualAllocation&) = delete;
-    ScopedVirtualAllocation(ScopedVirtualAllocation&&) = delete;
-    ScopedVirtualAllocation& operator=(ScopedVirtualAllocation&&) = delete;
-
-    [[nodiscard]] std::byte* data() const noexcept { return base_; }
-
-    [[nodiscard]] std::uintptr_t address() const noexcept {
-        return reinterpret_cast<std::uintptr_t>(base_);
-    }
-
-private:
-    std::byte* base_{};
-};
+using inputnext::adapters::native::testing::ScopedVirtualAllocation;
 
 } // namespace
 
@@ -58,9 +34,7 @@ TEST_CASE("common.module_memory.accessible_module_range", "[unit][common][module
     constexpr std::size_t page_size = 0x1000U;
 
     SECTION("allows PAGE_EXECUTE_READ inside owning module and rejects invalid states") {
-        const ScopedVirtualAllocation exec_block{page_size,
-            MEM_COMMIT | MEM_RESERVE,
-            PAGE_EXECUTE_READ};
+        const ScopedVirtualAllocation exec_block{page_size, PAGE_EXECUTE_READ};
         REQUIRE(exec_block.data() != nullptr);
         CHECK(accessible_module_range(exec_block.data(),
             exec_block.address(),
@@ -71,16 +45,14 @@ TEST_CASE("common.module_memory.accessible_module_range", "[unit][common][module
             85U,
             MemoryAccess::readable));
 
-        const ScopedVirtualAllocation other_block{page_size,
-            MEM_COMMIT | MEM_RESERVE,
-            PAGE_EXECUTE_READ};
+        const ScopedVirtualAllocation other_block{page_size, PAGE_EXECUTE_READ};
         REQUIRE(other_block.data() != nullptr);
         CHECK_FALSE(accessible_module_range(other_block.data(),
             exec_block.address(),
             85U,
             MemoryAccess::readable_executable));
 
-        const ScopedVirtualAllocation reserved_only{page_size, MEM_RESERVE, PAGE_NOACCESS};
+        const auto reserved_only = ScopedVirtualAllocation::reserve(page_size, PAGE_NOACCESS);
         REQUIRE(reserved_only.data() != nullptr);
         CHECK_FALSE(accessible_module_range(reserved_only.data(),
             reserved_only.address(),
@@ -91,9 +63,7 @@ TEST_CASE("common.module_memory.accessible_module_range", "[unit][common][module
             85U,
             MemoryAccess::readable));
 
-        const ScopedVirtualAllocation noaccess_block{page_size,
-            MEM_COMMIT | MEM_RESERVE,
-            PAGE_NOACCESS};
+        const ScopedVirtualAllocation noaccess_block{page_size, PAGE_NOACCESS};
         REQUIRE(noaccess_block.data() != nullptr);
         CHECK_FALSE(accessible_module_range(noaccess_block.data(),
             noaccess_block.address(),
@@ -104,9 +74,7 @@ TEST_CASE("common.module_memory.accessible_module_range", "[unit][common][module
             85U,
             MemoryAccess::readable));
 
-        const ScopedVirtualAllocation guard_block{page_size,
-            MEM_COMMIT | MEM_RESERVE,
-            PAGE_EXECUTE_READ | PAGE_GUARD};
+        const ScopedVirtualAllocation guard_block{page_size, PAGE_EXECUTE_READ | PAGE_GUARD};
         REQUIRE(guard_block.data() != nullptr);
         CHECK_FALSE(accessible_module_range(guard_block.data(),
             guard_block.address(),
@@ -117,9 +85,7 @@ TEST_CASE("common.module_memory.accessible_module_range", "[unit][common][module
             85U,
             MemoryAccess::readable));
 
-        const ScopedVirtualAllocation readonly_block{page_size,
-            MEM_COMMIT | MEM_RESERVE,
-            PAGE_READONLY};
+        const ScopedVirtualAllocation readonly_block{page_size, PAGE_READONLY};
         REQUIRE(readonly_block.data() != nullptr);
         CHECK(accessible_module_range(readonly_block.data(),
             readonly_block.address(),
@@ -134,9 +100,7 @@ TEST_CASE("common.module_memory.accessible_module_range", "[unit][common][module
             85U,
             MemoryAccess::readable_writable));
 
-        const ScopedVirtualAllocation writable_block{page_size,
-            MEM_COMMIT | MEM_RESERVE,
-            PAGE_READWRITE};
+        const ScopedVirtualAllocation writable_block{page_size, PAGE_READWRITE};
         REQUIRE(writable_block.data() != nullptr);
         CHECK(accessible_module_range(writable_block.data(),
             writable_block.address(),
@@ -145,9 +109,7 @@ TEST_CASE("common.module_memory.accessible_module_range", "[unit][common][module
     }
 
     SECTION("rejects null inputs, zero sizes, and range overflow") {
-        const ScopedVirtualAllocation valid_block{page_size,
-            MEM_COMMIT | MEM_RESERVE,
-            PAGE_EXECUTE_READ};
+        const ScopedVirtualAllocation valid_block{page_size, PAGE_EXECUTE_READ};
         REQUIRE(valid_block.data() != nullptr);
 
         CHECK_FALSE(accessible_module_range(nullptr,
@@ -166,19 +128,20 @@ TEST_CASE("common.module_memory.accessible_module_range", "[unit][common][module
             std::numeric_limits<std::uintptr_t>::max() - 32U,
             64U,
             MemoryAccess::readable_executable));
+
+        const ScopedVirtualAllocation failed_block{std::numeric_limits<std::size_t>::max(),
+            PAGE_NOACCESS};
+        CHECK(failed_block.data() == nullptr);
+        CHECK(failed_block.size() == 0U);
+        CHECK(failed_block.span().empty());
     }
 
     SECTION("allows straddling two accessible regions and rejects partially inaccessible ranges") {
-        const ScopedVirtualAllocation two_pages{page_size * 2U,
-            MEM_COMMIT | MEM_RESERVE,
-            PAGE_EXECUTE_READ};
+        const ScopedVirtualAllocation two_pages{page_size * 2U, PAGE_EXECUTE_READ};
         REQUIRE(two_pages.data() != nullptr);
 
-        DWORD ignored{};
-        REQUIRE(VirtualProtect(two_pages.data() + page_size,
-                    page_size,
-                    PAGE_EXECUTE_READWRITE,
-                    &ignored) != FALSE);
+        REQUIRE(
+            two_pages.protect({.offset = page_size, .size = page_size}, PAGE_EXECUTE_READWRITE));
 
         MEMORY_BASIC_INFORMATION first_mbi{};
         MEMORY_BASIC_INFORMATION second_mbi{};
@@ -196,17 +159,14 @@ TEST_CASE("common.module_memory.accessible_module_range", "[unit][common][module
             128U,
             MemoryAccess::readable_executable));
 
-        REQUIRE(VirtualProtect(two_pages.data() + page_size, page_size, PAGE_NOACCESS, &ignored) !=
-                FALSE);
+        REQUIRE(two_pages.protect({.offset = page_size, .size = page_size}, PAGE_NOACCESS));
         CHECK_FALSE(accessible_module_range(two_pages.data(),
             cross_boundary,
             128U,
             MemoryAccess::readable_executable));
 
-        REQUIRE(VirtualProtect(two_pages.data() + page_size,
-                    page_size,
-                    PAGE_EXECUTE_READ | PAGE_GUARD,
-                    &ignored) != FALSE);
+        REQUIRE(two_pages.protect({.offset = page_size, .size = page_size},
+            PAGE_EXECUTE_READ | PAGE_GUARD));
         CHECK_FALSE(accessible_module_range(two_pages.data(),
             cross_boundary,
             128U,
@@ -221,9 +181,7 @@ TEST_CASE("common.windows_byte_patch.requires_distinct_os_pages_for_writes",
     const auto page_size = static_cast<std::size_t>(system_info.dwPageSize);
     REQUIRE(page_size >= 64U);
 
-    const ScopedVirtualAllocation two_pages{page_size * 2U,
-        MEM_COMMIT | MEM_RESERVE,
-        PAGE_READWRITE};
+    const ScopedVirtualAllocation two_pages{page_size * 2U, PAGE_READWRITE};
     REQUIRE(two_pages.data() != nullptr);
 
     constexpr std::uint8_t original_opcode_value{0x77U};
@@ -236,8 +194,7 @@ TEST_CASE("common.windows_byte_patch.requires_distinct_os_pages_for_writes",
     two_pages.data()[page_size - 1U] = original_opcode;
     two_pages.data()[page_size] = original_opcode;
 
-    DWORD ignored{};
-    REQUIRE(VirtualProtect(two_pages.data(), page_size * 2U, PAGE_EXECUTE_READ, &ignored) != FALSE);
+    REQUIRE(two_pages.protect(PAGE_EXECUTE_READ));
 
     const ExecutableCodeRange range{
         .base_address = two_pages.address(),
@@ -277,10 +234,10 @@ TEST_CASE("common.windows_byte_patch.requires_distinct_os_pages_for_writes",
         REQUIRE(VirtualQuery(two_pages.data(), &mbi, sizeof(mbi)) == sizeof(mbi));
         CHECK(mbi.Protect == PAGE_EXECUTE_READ);
 
-        REQUIRE(VirtualProtect(two_pages.data(), page_size, PAGE_READWRITE, &ignored) != FALSE);
+        REQUIRE(two_pages.protect({.offset = 0U, .size = page_size}, PAGE_READWRITE));
         two_pages.data()[4U] = patched_opcode;
         two_pages.data()[page_size - 4U] = patched_opcode;
-        REQUIRE(VirtualProtect(two_pages.data(), page_size, PAGE_EXECUTE_READ, &ignored) != FALSE);
+        REQUIRE(two_pages.protect({.offset = 0U, .size = page_size}, PAGE_EXECUTE_READ));
 
         const auto verified =
             apply_byte_patch_transaction(same_page_targets, same_page_windows, range, backend);
