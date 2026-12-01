@@ -35,8 +35,10 @@ struct TransactionFixture final {
     }
 };
 
-TransactionFixture make_transaction_fixture() {
+TransactionFixture make_transaction_fixture(
+    std::uint32_t characteristics = image_section_execute | image_section_read) {
     TransactionFixture fixture{};
+    fixture.sections = executable_sections(characteristics);
     write_gate_window(fixture.image, original_jne_opcode);
     fixture.plan = plan_control_map_keyboard_bypass(fixture.image, fixture.sections);
     REQUIRE(fixture.plan.status == ControlMapPlanStatus::ready_to_patch);
@@ -47,33 +49,43 @@ TransactionFixture make_transaction_fixture() {
 
 TEST_CASE("skyrim_le.keyboard_bypass.applies_and_reapplies_idempotently",
     "[unit][skyrim_le][keyboard_bypass]") {
-    auto fixture = make_transaction_fixture();
-    const auto target = fixture.target();
-    TestScriptedBackend backend{.memory = &fixture.image, .base_address = target.image_base};
+    const auto verify_apply = [](std::uint32_t characteristics) {
+        auto fixture = make_transaction_fixture(characteristics);
+        const auto target = fixture.target();
+        TestScriptedBackend backend{.memory = &fixture.image, .base_address = target.image_base};
 
-    const auto applied = apply_control_map_keyboard_bypass(fixture.plan, target, backend);
-    REQUIRE(applied.status == PatchTransactionStatus::applied);
-    CHECK(applied.byte_state == PatchByteState::patched);
-    CHECK(applied.all_caches_flushed);
-    CHECK(applied.all_protections_restored);
-    CHECK(backend.write_calls == 1U);
-    CHECK(fixture.image[0x00667192U] == std::byte{patched_jmp_opcode});
-    CHECK(fixture.image[0x00667192U - 1U] == std::byte{0xC0U});
-    CHECK(fixture.image[0x00667192U + 1U] == std::byte{0x11U});
-    // Gate 1 remains untouched.
-    CHECK(fixture.image[0x00666A33U] == std::byte{0xCCU});
+        const auto applied = apply_control_map_keyboard_bypass(fixture.plan, target, backend);
+        REQUIRE(applied.status == PatchTransactionStatus::applied);
+        CHECK(applied.byte_state == PatchByteState::patched);
+        CHECK(applied.all_caches_flushed);
+        CHECK(applied.all_protections_restored);
+        CHECK(backend.write_calls == 1U);
+        CHECK(fixture.image[0x00667192U] == std::byte{patched_jmp_opcode});
+        CHECK(fixture.image[0x00667192U - 1U] == std::byte{0xC0U});
+        CHECK(fixture.image[0x00667192U + 1U] == std::byte{0x11U});
+        // Gate 1 remains untouched.
+        CHECK(fixture.image[0x00666A33U] == std::byte{0xCCU});
 
-    const auto stale_apply = apply_control_map_keyboard_bypass(fixture.plan, target, backend);
-    CHECK(stale_apply.status == PatchTransactionStatus::already_patched);
-    CHECK(stale_apply.byte_state == PatchByteState::patched);
-    CHECK(backend.write_calls == 1U);
+        const auto stale_apply = apply_control_map_keyboard_bypass(fixture.plan, target, backend);
+        CHECK(stale_apply.status == PatchTransactionStatus::already_patched);
+        CHECK(stale_apply.byte_state == PatchByteState::patched);
+        CHECK(backend.write_calls == 1U);
 
-    const auto rescan = plan_control_map_keyboard_bypass(fixture.image, fixture.sections);
-    REQUIRE(rescan.status == ControlMapPlanStatus::already_patched);
-    const auto rescan_apply = apply_control_map_keyboard_bypass(rescan, target, backend);
-    CHECK(rescan_apply.status == PatchTransactionStatus::already_patched);
-    CHECK(rescan_apply.byte_state == PatchByteState::patched);
-    CHECK(backend.write_calls == 1U);
+        const auto rescan = plan_control_map_keyboard_bypass(fixture.image, fixture.sections);
+        REQUIRE(rescan.status == ControlMapPlanStatus::already_patched);
+        const auto rescan_apply = apply_control_map_keyboard_bypass(rescan, target, backend);
+        CHECK(rescan_apply.status == PatchTransactionStatus::already_patched);
+        CHECK(rescan_apply.byte_state == PatchByteState::patched);
+        CHECK(backend.write_calls == 1U);
+    };
+
+    SECTION("applies cleanly to readable executable sections") {
+        verify_apply(image_section_execute | image_section_read);
+    }
+
+    SECTION("applies cleanly to writable executable sections") {
+        verify_apply(image_section_execute | image_section_read | image_section_write);
+    }
 }
 
 TEST_CASE("skyrim_le.keyboard_bypass.handles_write_failures",
@@ -171,11 +183,10 @@ TEST_CASE("skyrim_le.keyboard_bypass.rejects_invalid_apply_targets",
         CHECK(apply_control_map_keyboard_bypass(fixture.plan, empty_sections, backend).status ==
               PatchTransactionStatus::rejected_plan);
 
-        const auto writable_sections =
-            executable_sections(image_section_execute | image_section_read | image_section_write);
-        auto writable_target = target;
-        writable_target.sections = writable_sections;
-        CHECK(apply_control_map_keyboard_bypass(fixture.plan, writable_target, backend).status ==
+        const auto non_exec_sections = executable_sections(image_section_read);
+        auto non_exec_target = target;
+        non_exec_target.sections = non_exec_sections;
+        CHECK(apply_control_map_keyboard_bypass(fixture.plan, non_exec_target, backend).status ==
               PatchTransactionStatus::rejected_plan);
 
         auto overflow_target = target;

@@ -233,7 +233,7 @@ template <std::size_t Count, inputnext::adapters::native::BytePatchBackend Backe
 
 } // namespace detail
 
-/// Rejects writable or out-of-section code windows.
+/// Plans ControlMap keyboard-bypass patches from verified runtime gate signatures.
 [[nodiscard]] inline ControlMapBypassPlan plan_control_map_keyboard_bypass(
     std::span<const std::byte> image,
     std::span<const inputnext::adapters::native::ImageSectionRange> sections,

@@ -166,7 +166,10 @@ TEST_CASE("common.pe_image.parses_valid_pe32_and_pe64_images", "[unit][common][p
                 .characteristics =
                     image_section_read | image_section_write | image_section_execute},
         };
-        CHECK_FALSE(section_contains_rva(rwx_section, 0x2000U, 0x1010U, 1U, PeAddressKind::code));
+        CHECK(section_contains_rva(rwx_section, 0x2000U, 0x1010U, 1U, PeAddressKind::code));
+        CHECK_FALSE(section_contains_rva(rwx_section, 0x2000U, 0x1010U, 1U, PeAddressKind::data));
+        CHECK_FALSE(
+            section_contains_rva(rwx_section, 0x2000U, 0x1010U, 1U, PeAddressKind::writable_data));
     }
 
     SECTION(

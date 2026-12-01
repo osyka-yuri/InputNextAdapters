@@ -135,11 +135,7 @@ TEST_CASE("skyrim_le.keyboard_bypass.rejects_invalid_image_and_section_bounds",
               ControlMapPlanStatus::ready_to_patch);
     }
 
-    SECTION("rejects non-executable, writable, execute-only, and discardable sections") {
-        CHECK(plan_control_map_keyboard_bypass(image,
-                  executable_sections(
-                      image_section_execute | image_section_read | image_section_write))
-                  .status == ControlMapPlanStatus::signature_mismatch);
+    SECTION("rejects non-executable, execute-only, and discardable sections") {
         CHECK(plan_control_map_keyboard_bypass(image, executable_sections(image_section_read))
                   .status == ControlMapPlanStatus::signature_mismatch);
         CHECK(plan_control_map_keyboard_bypass(image, executable_sections(image_section_execute))

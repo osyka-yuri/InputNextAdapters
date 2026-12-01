@@ -240,7 +240,7 @@ static_assert(control_map_gate_signature.patch_offset <
                   control_map_gate_signature.expected_window.size(),
     "Gate patch offset must fall within signature window.");
 
-/// Rejects invalid images, writable/out-of-section code windows, and mismatched signatures.
+/// Plans the ControlMap keyboard-bypass patch after validating the gate signature window.
 [[nodiscard]] inline ControlMapBypassPlan plan_control_map_keyboard_bypass(
     std::span<const std::byte> image,
     std::span<const ImageSectionRange> sections) noexcept {

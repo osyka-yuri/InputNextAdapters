@@ -226,16 +226,15 @@ TEST_CASE("fallout4.keyboard_bypass.rejects_invalid_patch_plan",
     const auto target = fixture.target();
     TestScriptedBackend backend{.memory = &fixture.image, .base_address = target.image_base};
 
-    SECTION("rejects writable PE sections") {
-        const auto writable_sections =
-            executable_sections(image_section_execute | image_section_read | image_section_write);
-        const ControlMapPatchTarget writable_target{
+    SECTION("rejects non-executable PE sections") {
+        const auto non_exec_sections = executable_sections(image_section_read);
+        const ControlMapPatchTarget non_exec_target{
             .image_base = target.image_base,
             .image_size = fixture.image.size(),
-            .sections = writable_sections,
+            .sections = non_exec_sections,
         };
         const auto report = apply_control_map_keyboard_bypass(fixture.plan,
-            writable_target,
+            non_exec_target,
             backend,
             GameRuntime::ae_1_11_240);
         CHECK(report.status == PatchTransactionStatus::rejected_plan);

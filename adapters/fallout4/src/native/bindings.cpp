@@ -250,13 +250,10 @@ CheckedModule find_checked_module(GameRuntime runtime) noexcept {
             return {};
         }
 
-        const auto access = range.kind == PeAddressKind::code
-                                ? common_native::MemoryAccess::readable_executable
-                                : common_native::MemoryAccess::readable_writable;
         if (!common_native::accessible_module_range(image,
                 image_base + range.rva,
                 range.size,
-                access)) {
+                common_native::memory_access_for_pe_kind(range.kind))) {
             log_warn("Fallout 4 memory protection prevents access to required {} at RVA "
                      "0x{:X} (size 0x{:X}); compatibility not confirmed.",
                 address_kind_label(range.kind),

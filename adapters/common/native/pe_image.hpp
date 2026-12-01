@@ -320,7 +320,7 @@ inline constexpr PeExpectedFormat pe32_plus_format{
         const bool executable = (section.characteristics & image_section_execute) != 0U;
         const bool writable = (section.characteristics & image_section_write) != 0U;
         if (kind == PeAddressKind::code) {
-            return readable && executable && !writable;
+            return readable && executable;
         }
         return readable && !executable && (kind != PeAddressKind::writable_data || writable);
     }
