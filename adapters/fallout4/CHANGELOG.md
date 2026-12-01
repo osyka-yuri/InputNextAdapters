@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0]
+
+- Support Fallout 4 1.10.163.0 (OG) with F4SE 0.6.22+ (`version-1-10-163-0.bin`) alongside 1.11.240.0 (AE) with F4SE 0.7.9+ (`version-1-11-240-0.bin`) in one plugin exporting both `F4SEPlugin_Query` and `F4SEPlugin_Version`.
+- Parameterize native hooks, UI capture, animation events, weapon bindings, instruction signatures, and keyboard-bypass patch sites per runtime using Dear-Modding-FO4 `CommonLibF4`.
+- Resolve optional Address Library LED and radiation bindings cleanly when individual targets are unavailable, enforce OS page-protection checks at runtime, and allow writable executable PE code sections during code-range validation and keyboard-bypass planning.
+
 ## [0.3.0]
 
 - Allow keyboard and gamepad input together by default while the adapter is enabled. Set `AllowKeyboardWithGamepad=false` to restore the game's input switching.
