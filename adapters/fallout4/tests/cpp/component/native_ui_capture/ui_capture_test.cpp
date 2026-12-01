@@ -204,7 +204,9 @@ bool project_static_fields(std::span<const std::byte> image,
 }
 
 bool static_fields_eligible(std::uintptr_t image, const UiStaticFields& fields) noexcept {
-    return native::ui_static_fields_eligible(image, fields);
+    return native::ui_static_fields_eligible(image,
+        fields,
+        ae_ui_runtime_layout.static_storage_rva);
 }
 
 bool eligible(std::span<const std::byte> image,
@@ -213,12 +215,14 @@ bool eligible(std::span<const std::byte> image,
     UiStaticFields fields{};
     const auto pipeline = active_pipeline_shared();
     const auto image_base = reinterpret_cast<std::uintptr_t>(image.data());
-    return project_ui_static_fields(image, offsets, fields) && capture_eligible(image_base,
-                                                                   fields,
-                                                                   expected_generation,
-                                                                   pipeline->generation(),
-                                                                   pipeline->in_flight(),
-                                                                   pipeline->closed());
+    return project_ui_static_fields(image, offsets, fields) &&
+           capture_eligible(image_base,
+               fields,
+               expected_generation,
+               pipeline->generation(),
+               pipeline->in_flight(),
+               pipeline->closed(),
+               ae_ui_runtime_layout.static_storage_rva);
 }
 
 namespace {

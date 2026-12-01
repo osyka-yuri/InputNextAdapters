@@ -1,5 +1,10 @@
 add_executable(fallout4_native_led_unit_tests
-    native_led_tests.cpp
+    optional_id_map_tests.cpp
+    radiation_cache_tests.cpp
+    radiation_factory_test_support.cpp
+    radiation_factory_tests.cpp
+    stealth_semantics_tests.cpp
+    "${InputNextFallout4_SOURCE_DIR}/src/native/radiation_factory.cpp"
 )
 
 target_include_directories(fallout4_native_led_unit_tests PRIVATE

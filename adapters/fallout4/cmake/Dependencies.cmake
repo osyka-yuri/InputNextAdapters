@@ -49,6 +49,7 @@ add_subdirectory(
     "${fallout4_commonlibf4_SOURCE_DIR}/lib/commonlib-shared"
     "${fallout4_commonlibf4_BINARY_DIR}/commonlib-shared"
 )
+target_compile_definitions(commonlib-shared PUBLIC COMMONLIB_RUNTIMECOUNT=3)
 
 file(GLOB_RECURSE _fallout4_commonlibf4_sources CONFIGURE_DEPENDS
     "${fallout4_commonlibf4_SOURCE_DIR}/src/*.cpp"

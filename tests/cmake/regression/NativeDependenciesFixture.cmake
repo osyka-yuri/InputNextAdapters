@@ -117,18 +117,22 @@ endforeach()
 
 inputnext_native_dependency_patch_ids(fallout4 commonlibf4 _patch_ids)
 list(LENGTH _patch_ids _patch_count)
-if(NOT _patch_count EQUAL 1)
-    message(FATAL_ERROR "CommonLibF4 must have exactly one amendment.")
+if(NOT _patch_count EQUAL 2)
+    message(FATAL_ERROR "CommonLibF4 must have exactly two amendments.")
 endif()
-list(GET _patch_ids 0 _patch_id)
-inputnext_native_dependency_patch_metadata(fallout4 commonlibf4 "${_patch_id}" _patch)
 include("${HELPER_SOURCE_DIR}/adapters/fallout4/cmake/CommonLibF4Patches.cmake")
-if(NOT INPUTNEXT_FALLOUT4_COMMONLIBF4_PATCH_ID STREQUAL _patch_ID OR
-   NOT INPUTNEXT_FALLOUT4_COMMONLIBF4_PATCH_PATH STREQUAL _patch_PATH OR
-   NOT INPUTNEXT_FALLOUT4_COMMONLIBF4_PATCH_INPUT_LF STREQUAL _patch_INPUT_lf OR
-   NOT INPUTNEXT_FALLOUT4_COMMONLIBF4_PATCH_INPUT_CRLF STREQUAL _patch_INPUT_crlf OR
-   NOT INPUTNEXT_FALLOUT4_COMMONLIBF4_PATCH_OUTPUT_LF STREQUAL _patch_OUTPUT_lf OR
-   NOT INPUTNEXT_FALLOUT4_COMMONLIBF4_PATCH_OUTPUT_CRLF STREQUAL _patch_OUTPUT_crlf)
-    message(FATAL_ERROR "CommonLibF4 patching does not use the declarative catalog values.")
+if(NOT INPUTNEXT_FALLOUT4_COMMONLIBF4_PATCH_IDS STREQUAL _patch_ids)
+    message(FATAL_ERROR "CommonLibF4 patching list does not match the declarative catalog values.")
 endif()
+foreach(_patch_id IN LISTS _patch_ids)
+    inputnext_native_dependency_patch_metadata(fallout4 commonlibf4 "${_patch_id}" _patch)
+    if(NOT "${INPUTNEXT_FALLOUT4_COMMONLIBF4_PATCH_${_patch_id}_ID}" STREQUAL _patch_ID OR
+       NOT "${INPUTNEXT_FALLOUT4_COMMONLIBF4_PATCH_${_patch_id}_PATH}" STREQUAL _patch_PATH OR
+       NOT "${INPUTNEXT_FALLOUT4_COMMONLIBF4_PATCH_${_patch_id}_INPUT_LF}" STREQUAL _patch_INPUT_lf OR
+       NOT "${INPUTNEXT_FALLOUT4_COMMONLIBF4_PATCH_${_patch_id}_INPUT_CRLF}" STREQUAL _patch_INPUT_crlf OR
+       NOT "${INPUTNEXT_FALLOUT4_COMMONLIBF4_PATCH_${_patch_id}_OUTPUT_LF}" STREQUAL _patch_OUTPUT_lf OR
+       NOT "${INPUTNEXT_FALLOUT4_COMMONLIBF4_PATCH_${_patch_id}_OUTPUT_CRLF}" STREQUAL _patch_OUTPUT_crlf)
+        message(FATAL_ERROR "CommonLibF4 patching does not use the declarative catalog values for ${_patch_id}.")
+    endif()
+endforeach()
 message(STATUS "Native dependency catalog positive checks passed.")

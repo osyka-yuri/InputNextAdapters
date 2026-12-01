@@ -3,12 +3,13 @@
 #include "dispatch_pipeline.hpp"
 
 #include "bindings.hpp"
+#include "runtime_profile.hpp"
 #include "ui_capture.hpp"
-#include "ui_capture_abi.hpp"
 
 #include <F4SE/API.h>
 #include <F4SE/Interfaces.h>
 #include <REL/Utility.h>
+#include <REL/Version.h>
 
 #include <Windows.h>
 #ifdef ERROR
@@ -43,16 +44,29 @@ NativeDispatchPipeline g_dispatch_pipeline;
 }
 
 [[nodiscard]] bool supported_interfaces(const F4SE::TrampolineInterface* trampoline) noexcept {
+    const auto runtime = active_game_runtime();
+    if (!runtime || !trampoline) {
+        return false;
+    }
+    const auto expected_version = runtime_version_tuple(*runtime);
+    const REL::Version runtime_version{expected_version.major,
+        expected_version.minor,
+        expected_version.patch,
+        expected_version.build};
     const auto* messaging = F4SE::GetMessagingInterface();
-    return (trampoline != nullptr) && (messaging != nullptr) &&
-           supported_ui_capture_host(REL::Version{1, 11, 240, 0},
-               F4SE::GetF4SEVersion(),
-               messaging->Version(),
-               trampoline->Version());
+    return (messaging != nullptr) && supported_f4se_host(runtime_version,
+                                         F4SE::GetF4SEVersion(),
+                                         messaging->Version(),
+                                         trampoline->Version());
 }
 
 struct ProductionDispatchPlatform {
     NativeDispatchPipeline& pipeline;
+
+    [[nodiscard]] static const NativeDispatchProfile* profile() noexcept {
+        const auto runtime = active_game_runtime();
+        return runtime ? native_dispatch_profile(*runtime) : nullptr;
+    }
 
     [[nodiscard]] static std::uintptr_t image_base() noexcept { return checked_image_base(); }
 
@@ -60,7 +74,9 @@ struct ProductionDispatchPlatform {
         return F4SE::GetTrampolineInterface();
     }
 
-    [[nodiscard]] static bool bindings_available() noexcept { return native::bindings_available(); }
+    [[nodiscard]] static bool bindings_available() noexcept {
+        return active_game_runtime().has_value() && native::bindings_available();
+    }
 
     [[nodiscard]] static bool interfaces_supported(
         const F4SE::TrampolineInterface* trampoline) noexcept {

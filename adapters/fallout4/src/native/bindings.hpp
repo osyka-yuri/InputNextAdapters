@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/native/pe_image.hpp"
+#include "native/runtime_profile.hpp"
 
 #include <F4SE/Impl/PCH.h>
 #include <RE/B/BSSpinLock.h>
@@ -14,8 +15,16 @@
 namespace fallout4_adapter::native {
 struct WeaponFiredEvent;
 
-inline constexpr std::uintptr_t register_rva = 0x476000;
-inline constexpr std::uintptr_t input_context_stack_lock_rva = 0x339FB98;
+[[nodiscard]] constexpr std::optional<std::uintptr_t> register_weapon_fired_rva(
+    GameRuntime runtime) noexcept {
+    switch (runtime) {
+    case GameRuntime::og_1_10_163:
+        return 0x34A970U;
+    case GameRuntime::ae_1_11_240:
+        return 0x476000U;
+    }
+    return std::nullopt;
+}
 
 struct ShotFacts {
     std::uintptr_t shooter_address{};

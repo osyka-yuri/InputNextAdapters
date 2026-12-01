@@ -2,6 +2,7 @@
 #include "native/dispatch.hpp"
 #include "native/dispatch_operations.hpp"
 #include "native/dispatch_pipeline.hpp"
+#include "native/runtime_profile.hpp"
 #include "native/ui_capture.hpp"
 #include "support.hpp"
 
@@ -14,6 +15,8 @@
 #include <catch2/catch_test_macros.hpp>
 #undef FAIL
 
+#include "common/tests/native/virtual_allocation.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -25,6 +28,7 @@
 
 namespace fallout4_adapter::tests::dispatch {
 using namespace fallout4_adapter::native;
+using inputnext::adapters::native::testing::ScopedVirtualAllocation;
 
 namespace {
 const RE::BSFixedString& empty_remap_event_argument() {
@@ -97,6 +101,7 @@ enum class FixtureMutation : std::uint8_t {
 };
 
 struct ProductionInstallFixture {
+    GameRuntime runtime{GameRuntime::ae_1_11_240};
     std::byte* image{};
     std::byte* pool{};
     bool bindings{true};
@@ -168,7 +173,7 @@ bool fixture_pin(void* context) noexcept {
     auto& fixture = *static_cast<ProductionInstallFixture*>(context);
     ++fixture.pin_calls;
     if (fixture.change_helper_guard_on_pin) {
-        fixture.image[native_dispatch_helper_rva + 1U] ^= std::byte{0x01};
+        fixture.image[ae_native_dispatch_profile.helper_rva + 1U] ^= std::byte{0x01};
     }
     return fixture.pin;
 }
@@ -186,22 +191,22 @@ void apply_fixture_mutation(ProductionInstallFixture& fixture, std::uint32_t att
     case FixtureMutation::none:
         break;
     case FixtureMutation::helper_entry:
-        fixture.image[native_dispatch_helper_rva] ^= std::byte{0x01};
+        fixture.image[ae_native_dispatch_profile.helper_rva] ^= std::byte{0x01};
         break;
     case FixtureMutation::helper_displacement:
-        fixture.image[native_dispatch_helper_rva + 2U] ^= std::byte{0x10};
+        fixture.image[ae_native_dispatch_profile.helper_rva + 2U] ^= std::byte{0x10};
         break;
     case FixtureMutation::helper_tail:
-        fixture.image[native_dispatch_helper_rva + 7U] ^= std::byte{0x01};
+        fixture.image[ae_native_dispatch_profile.helper_rva + 7U] ^= std::byte{0x01};
         break;
     case FixtureMutation::remap_entry:
-        fixture.image[native_dispatch_remap_button_rva] ^= std::byte{0x01};
+        fixture.image[ae_native_dispatch_profile.remap_button_rva] ^= std::byte{0x01};
         break;
     case FixtureMutation::remap_tail:
-        fixture.image[native_dispatch_remap_button_rva + 12U] ^= std::byte{0x01};
+        fixture.image[ae_native_dispatch_profile.remap_button_rva + 12U] ^= std::byte{0x01};
         break;
     case FixtureMutation::main_displacement:
-        fixture.image[native_dispatch_main_call_rva + 2U] ^= std::byte{0x10};
+        fixture.image[ae_native_dispatch_profile.main_call_rva + 2U] ^= std::byte{0x10};
         break;
     case FixtureMutation::helper_cell:
         fixture.pool[0] ^= std::byte{0x01};
@@ -263,6 +268,10 @@ static_assert(std::is_same_v<decltype(&fixture_main_original), MainMessageLoopOr
 struct TestDispatchPlatform {
     ProductionInstallFixture& fixture;
     NativeDispatchPipeline& pipeline;
+
+    [[nodiscard]] const NativeDispatchProfile* profile() const noexcept {
+        return native_dispatch_profile(fixture.runtime);
+    }
 
     [[nodiscard]] std::uintptr_t image_base() const noexcept {
         return reinterpret_cast<std::uintptr_t>(fixture.image);
@@ -329,29 +338,29 @@ struct TestDispatchPlatform {
 
 using TestDispatchOperations = BasicNativeDispatchOperations<TestDispatchPlatform>;
 
-void initialize_install_fixture(ProductionInstallFixture& fixture) {
-    std::memset(fixture.image + native_dispatch_helper_rva, 0, native_dispatch_helper_guard.size());
-    std::memset(fixture.image + native_dispatch_remap_button_rva,
+void initialize_install_fixture(ProductionInstallFixture& fixture,
+    GameRuntime runtime = GameRuntime::ae_1_11_240) {
+    fixture.runtime = runtime;
+    const auto* const profile = native_dispatch_profile(runtime);
+    REQUIRE(profile != nullptr);
+    std::memset(fixture.image + profile->helper_rva, 0, native_dispatch_helper_guard.size());
+    std::memset(fixture.image + profile->remap_button_rva, 0, native_dispatch_remap_guard.size());
+    std::memset(fixture.image + profile->main_call_rva - profile->main_arguments.size(),
         0,
-        native_dispatch_remap_guard.size());
-    std::memset(fixture.image + native_dispatch_main_call_rva -
-                    native_dispatch_main_arguments.size(),
-        0,
-        native_dispatch_main_arguments.size());
-    std::memcpy(fixture.image + native_dispatch_helper_rva,
+        profile->main_arguments.size());
+    std::memcpy(fixture.image + profile->helper_rva,
         native_dispatch_helper_guard.data(),
         native_dispatch_helper_guard.size());
-    std::memcpy(fixture.image + native_dispatch_remap_button_rva,
+    std::memcpy(fixture.image + profile->remap_button_rva,
         native_dispatch_remap_guard.data(),
         native_dispatch_remap_guard.size());
-    std::memcpy(fixture.image + native_dispatch_main_call_rva -
-                    native_dispatch_main_arguments.size(),
-        native_dispatch_main_arguments.data(),
-        native_dispatch_main_arguments.size());
-    std::memcpy(fixture.image + native_dispatch_main_call_rva,
-        native_dispatch_main_original_call.data(),
-        native_dispatch_main_original_call.size());
-    std::memset(fixture.image + native_dispatch_manager_slot_rva, 0, sizeof(std::uintptr_t));
+    std::memcpy(fixture.image + profile->main_call_rva - profile->main_arguments.size(),
+        profile->main_arguments.data(),
+        profile->main_arguments.size());
+    std::memcpy(fixture.image + profile->main_call_rva,
+        profile->main_original_call.data(),
+        profile->main_original_call.size());
+    std::memset(fixture.image + profile->manager_slot_rva, 0, sizeof(std::uintptr_t));
     std::memset(fixture.pool, 0, native_dispatch_pool_size);
     fixture.bindings = true;
     fixture.interfaces = true;
@@ -409,18 +418,28 @@ public:
     ScopedActiveFixtureReset& operator=(ScopedActiveFixtureReset&&) = delete;
 };
 
-struct TestFixtureScope {
-    ProductionInstallFixture fixture{};
-    ScopedVirtualAllocation image_region{fixture_image_size, PAGE_READWRITE};
-    ScopedActiveFixtureReset active_fixture_reset{};
+struct TestRegionLayout {
+    std::size_t image_size{fixture_image_size};
+    std::size_t pool_offset{fixture_pool_offset};
+};
 
-    [[nodiscard]] bool valid() const noexcept { return image_region.get() != nullptr; }
+struct TestFixtureScope {
+    explicit TestFixtureScope(TestRegionLayout region = {})
+        : image_region{region.image_size, PAGE_READWRITE},
+          pool_offset_{region.pool_offset} {}
+
+    ProductionInstallFixture fixture{};
+    ScopedVirtualAllocation image_region;
+    ScopedActiveFixtureReset active_fixture_reset{};
+    std::size_t pool_offset_{};
+
+    [[nodiscard]] bool valid() const noexcept { return image_region.data() != nullptr; }
 
     void setup() {
         check(valid(), "installer fixture allocates an isolated image-sized byte region");
         if (valid()) {
-            fixture.image = image_region.get();
-            fixture.pool = image_region.get() + fixture_pool_offset;
+            fixture.image = image_region.data();
+            fixture.pool = image_region.data() + pool_offset_;
         }
     }
 };
@@ -527,27 +546,28 @@ TEST_CASE("fallout4.native_dispatch.production_installer_preflight_rejections",
     };
     no_write_preflight("actual installer rejects changed helper guard without any site write",
         [](auto& install_fixture) {
-            install_fixture.image[native_dispatch_helper_rva + 4U] ^= std::byte{1};
+            install_fixture.image[ae_native_dispatch_profile.helper_rva + 4U] ^= std::byte{1};
         });
     no_write_preflight("actual installer rejects changed RemapButton guard without any site write",
         [](auto& install_fixture) {
-            install_fixture.image[native_dispatch_remap_button_rva + 9U] ^= std::byte{1};
+            install_fixture.image[ae_native_dispatch_profile.remap_button_rva + 9U] ^= std::byte{1};
         });
     no_write_preflight(
         "actual installer rejects changed Main argument block without any site write",
         [](auto& install_fixture) {
-            install_fixture.image[native_dispatch_main_call_rva -
-                                  native_dispatch_main_arguments.size() + 5U] ^= std::byte{1};
+            install_fixture.image[ae_native_dispatch_profile.main_call_rva -
+                                  ae_native_dispatch_profile.main_arguments.size() + 5U] ^=
+                std::byte{1};
         });
     no_write_preflight(
         "actual installer rejects changed original CALL target without any site write",
         [](auto& install_fixture) {
-            install_fixture.image[native_dispatch_main_call_rva + 2U] ^= std::byte{1};
+            install_fixture.image[ae_native_dispatch_profile.main_call_rva + 2U] ^= std::byte{1};
         });
     no_write_preflight("actual installer rejects a non-null manager slot without any site write",
         [](auto& install_fixture) {
             const std::uintptr_t occupied = 0x12345678U;
-            std::memcpy(install_fixture.image + native_dispatch_manager_slot_rva,
+            std::memcpy(install_fixture.image + ae_native_dispatch_profile.manager_slot_rva,
                 &occupied,
                 sizeof(occupied));
         });
@@ -556,6 +576,8 @@ TEST_CASE("fallout4.native_dispatch.production_installer_preflight_rejections",
         [](auto& install_fixture) { install_fixture.bindings = false; });
     no_write_preflight("actual installer rejects unsupported interfaces without any site write",
         [](auto& install_fixture) { install_fixture.interfaces = false; });
+    no_write_preflight("actual installer fails closed when active runtime profile is absent",
+        [](auto& install_fixture) { install_fixture.runtime = static_cast<GameRuntime>(99U); });
 }
 
 TEST_CASE("fallout4.native_dispatch.production_installer_preparation_and_precommit_guards",
@@ -611,7 +633,7 @@ TEST_CASE("fallout4.native_dispatch.production_installer_rejects_unreadable_host
     DWORD previous_protection{};
 
     SECTION("preflight rejects an inaccessible manager slot") {
-        REQUIRE(VirtualProtect(fixture.image + native_dispatch_manager_slot_rva,
+        REQUIRE(VirtualProtect(fixture.image + ae_native_dispatch_profile.manager_slot_rva,
                     sizeof(std::uintptr_t),
                     PAGE_NOACCESS,
                     &previous_protection) != FALSE);
@@ -620,7 +642,7 @@ TEST_CASE("fallout4.native_dispatch.production_installer_rejects_unreadable_host
     }
 
     SECTION("preflight does not consume the guard flag on an instruction signature") {
-        auto* const site = fixture.image + native_dispatch_helper_rva;
+        auto* const site = fixture.image + ae_native_dispatch_profile.helper_rva;
         REQUIRE(
             VirtualProtect(site, 1U, PAGE_READWRITE | PAGE_GUARD, &previous_protection) != FALSE);
         CHECK(run_production_fixture_install(fixture) ==
@@ -636,7 +658,7 @@ TEST_CASE("fallout4.native_dispatch.production_installer_rejects_unreadable_host
         REQUIRE(operations.preflight());
         REQUIRE(operations.prepare());
         REQUIRE(operations.pin_and_publish());
-        REQUIRE(VirtualProtect(fixture.image + native_dispatch_remap_button_rva,
+        REQUIRE(VirtualProtect(fixture.image + ae_native_dispatch_profile.remap_button_rva,
                     1U,
                     PAGE_NOACCESS,
                     &previous_protection) != FALSE);
@@ -681,18 +703,18 @@ TEST_CASE("fallout4.native_dispatch.production_installer_successful_install_orde
         return;
     }
     auto& fixture = scope.fixture;
-    const auto* image = scope.image_region.get();
+    const auto* image = scope.image_region.data();
 
     initialize_install_fixture(fixture);
     check(run_production_fixture_install(fixture) == NativeDispatchInstall::ready,
         "actual installer commits all three sites");
     check(fixture.writes == 3 &&
               fixture.write_addresses[0] ==
-                  reinterpret_cast<std::uintptr_t>(image) + native_dispatch_helper_rva &&
-              fixture.write_addresses[1] ==
-                  reinterpret_cast<std::uintptr_t>(image) + native_dispatch_remap_button_rva &&
-              fixture.write_addresses[2] ==
-                  reinterpret_cast<std::uintptr_t>(image) + native_dispatch_main_call_rva,
+                  reinterpret_cast<std::uintptr_t>(image) + ae_native_dispatch_profile.helper_rva &&
+              fixture.write_addresses[1] == reinterpret_cast<std::uintptr_t>(image) +
+                                                ae_native_dispatch_profile.remap_button_rva &&
+              fixture.write_addresses[2] == reinterpret_cast<std::uintptr_t>(image) +
+                                                ae_native_dispatch_profile.main_call_rva,
         "actual installer writes helper, RemapButton and Main in the fixed order");
 }
 
@@ -819,6 +841,48 @@ TEST_CASE("fallout4.native_dispatch.production_installer_retained_disabled_forwa
         "retained RemapButton wrapper still forwards exactly once to its published original");
     check(fixture.main_calls == 1 && !native_dispatch_test::callback_active(),
         "retained Main wrapper stays inactive and forwards the Main pointer exactly once");
+}
+
+TEST_CASE("fallout4.native_dispatch.og_profile_installer_roundtrip",
+    "[component][fallout4][native_dispatch]") {
+    constexpr std::size_t og_fixture_image_size = 0x5B00000;
+    constexpr std::size_t og_fixture_pool_offset = 0x5900000;
+    ScopedDispatchState const dispatch_state;
+    TestFixtureScope scope{TestRegionLayout{
+        .image_size = og_fixture_image_size,
+        .pool_offset = og_fixture_pool_offset,
+    }};
+    scope.setup();
+    if (!scope.valid()) {
+        return;
+    }
+    auto& fixture = scope.fixture;
+    initialize_install_fixture(fixture, GameRuntime::og_1_10_163);
+    check(run_production_fixture_install(fixture) == NativeDispatchInstall::ready,
+        "OG profile installer patches helper, RemapButton, and Main CALL sites");
+    const auto* const og_profile = native_dispatch_profile(GameRuntime::og_1_10_163);
+    REQUIRE(og_profile != nullptr);
+    check(
+        fixture.writes == 3U &&
+            fixture.write_addresses ==
+                std::array<std::uintptr_t, 3>{
+                    reinterpret_cast<std::uintptr_t>(fixture.image) + og_profile->helper_rva,
+                    reinterpret_cast<std::uintptr_t>(fixture.image) + og_profile->remap_button_rva,
+                    reinterpret_cast<std::uintptr_t>(fixture.image) + og_profile->main_call_rva,
+                },
+        "OG profile writes exact OG RVAs in helper -> remap -> Main order");
+    check(ui_capture_test::invoke(0xFEU, 0x1122334455667788ULL) == fixture.helper_return &&
+              fixture.helper_calls == 1,
+        "OG helper gateway forwards once cleanly");
+    const auto& event_name = empty_remap_event_argument();
+    check(ui_capture_test::invoke_remap(fixture_control_map_address(),
+              event_name,
+              RE::INPUT_DEVICE::kGamepad,
+              23) == fixture.remap_return &&
+              fixture.remap_calls == 1,
+        "OG remap gateway forwards once cleanly");
+    native_dispatch_test::invoke_main(fixture_main_address());
+    check(fixture.main_calls == 1, "OG Main wrapper invokes Main message loop original once");
 }
 
 } // namespace fallout4_adapter::tests::dispatch

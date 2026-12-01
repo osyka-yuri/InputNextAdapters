@@ -1,7 +1,6 @@
 #pragma once
 
 #include <REL/ASM.h>
-#include <REL/Version.h>
 
 #include <array>
 #include <cstddef>
@@ -11,14 +10,12 @@
 
 namespace fallout4_adapter::native {
 inline constexpr std::size_t ui_capture_branch_pool_size = 64;
-
-[[nodiscard]] constexpr bool supported_ui_capture_host(REL::Version runtime,
-    REL::Version f4se,
-    std::uint32_t messaging_interface,
-    std::uint32_t trampoline_interface) noexcept {
-    return runtime == REL::Version{1, 11, 240, 0} && f4se == REL::Version{0, 7, 9, 0} &&
-           messaging_interface == 1 && trampoline_interface == 1;
-}
+inline constexpr std::array<std::uint8_t, 6> ui_capture_helper_prologue{0x48,
+    0x83,
+    0xEC,
+    0x28,
+    0x84,
+    0xC9};
 
 struct UiCaptureShimLayout {
     std::uintptr_t pointer_cell{};
@@ -61,16 +58,15 @@ struct UiCaptureShimLayout {
 
     constexpr std::array<std::uint8_t, 3> move_rax_to_rdx{0x48, 0x89, 0xC2};
     constexpr std::array<std::uint8_t, 3> move_rdx_to_rax{0x48, 0x89, 0xD0};
-    constexpr std::array<std::uint8_t, 6> original_prologue{0x48, 0x83, 0xEC, 0x28, 0x84, 0xC9};
     const REL::ASM::JMP14 entry_jump{interceptor};
     const REL::ASM::JMP14 continuation_jump{continuation};
 
     auto* gateway_bytes = allocation.data() + gateway_offset;
     std::memcpy(gateway_bytes, move_rdx_to_rax.data(), move_rdx_to_rax.size());
     std::memcpy(gateway_bytes + move_rdx_to_rax.size(),
-        original_prologue.data(),
-        original_prologue.size());
-    std::memcpy(gateway_bytes + move_rdx_to_rax.size() + original_prologue.size(),
+        ui_capture_helper_prologue.data(),
+        ui_capture_helper_prologue.size());
+    std::memcpy(gateway_bytes + move_rdx_to_rax.size() + ui_capture_helper_prologue.size(),
         &continuation_jump,
         sizeof(continuation_jump));
 

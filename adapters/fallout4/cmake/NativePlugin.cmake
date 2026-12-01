@@ -31,7 +31,7 @@ if(NOT _fallout4_latest_runtime_declaration)
         "Review the version pin and compatibility declaration before changing it.")
 endif()
 configure_file(
-    "${fallout4_commonlibf4_SOURCE_DIR}/res/commonlibf4-plugin.cpp.in"
+    "${CMAKE_CURRENT_LIST_DIR}/commonlibf4-plugin.cpp.in"
     "${_fallout4_generated_dir}/commonlibf4-plugin.cpp"
 )
 
@@ -49,6 +49,7 @@ add_library(InputNextFallout4 SHARED
     src/native/animation_subscription.cpp
     src/native/events.cpp
     src/native/radiation_source.cpp
+    src/native/radiation_factory.cpp
     src/native/bindings.cpp
     src/native/led_bindings.cpp
     src/native/ui_capture.cpp

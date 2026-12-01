@@ -3,6 +3,7 @@
 #include "common/native/byte_patch.hpp"
 #include "common/native/byte_patch_transaction.hpp"
 #include "common/native/pe_image.hpp"
+#include "native/runtime_profile.hpp"
 
 #include <array>
 #include <cstddef>
@@ -12,7 +13,7 @@
 
 namespace fallout4_adapter::native {
 
-inline constexpr std::size_t required_gate_count = 2U;
+inline constexpr std::size_t max_gate_count = 2U;
 inline constexpr std::uint8_t original_ja_opcode = 0x77U;
 inline constexpr std::uint8_t patched_jne_opcode = 0x75U;
 
@@ -36,7 +37,8 @@ enum class ControlMapPlanStatus : std::uint8_t {
 
 struct ControlMapBypassPlan {
     ControlMapPlanStatus status{ControlMapPlanStatus::invalid_image};
-    std::array<std::uintptr_t, required_gate_count> patch_rvas{};
+    std::size_t gate_count{};
+    std::array<std::uintptr_t, max_gate_count> patch_rvas{};
 };
 
 struct ControlMapPatchTarget {
@@ -108,6 +110,36 @@ inline constexpr std::array<std::uint8_t, 20> gate_2_window{
     0xC0U,
 };
 
+// Verified Fallout4.exe 1.10.163.0 `ControlMap` site (RVA 0x1B29B20..+20, patch RVA 0x1B29B2C):
+//   80 BB 41 01 00 00 00      cmp byte ptr [rbx+141h], 0
+//   74 1B                     je  +1Bh
+//   83 FF 01                  cmp edi, 1
+//   77 16                     ja  +16h   ; byte [12] -> 0x75 (jne)
+//   83 FA FF                  cmp edx, -1
+//   0F 94 C0                  sete al
+inline constexpr std::array<std::uint8_t, 20> og_gate_1_window{
+    0x80U,
+    0xBBU,
+    0x41U,
+    0x01U,
+    0x00U,
+    0x00U,
+    0x00U,
+    0x74U,
+    0x1BU,
+    0x83U,
+    0xFFU,
+    0x01U,
+    0x77U,
+    0x16U,
+    0x83U,
+    0xFAU,
+    0xFFU,
+    0x0FU,
+    0x94U,
+    0xC0U,
+};
+
 enum class SiteMatchState : std::uint8_t { mismatch, original_ja, patched_jne };
 
 [[nodiscard]] inline SiteMatchState inspect_site_window(std::span<const std::byte> image,
@@ -147,7 +179,7 @@ enum class SiteMatchState : std::uint8_t { mismatch, original_ja, patched_jne };
 
 } // namespace detail
 
-inline constexpr std::array<ControlMapGateSignature, required_gate_count> keyboard_gate_signatures{
+inline constexpr std::array<ControlMapGateSignature, max_gate_count> ae_keyboard_gate_signatures{
     ControlMapGateSignature{
         .window_rva = 0x166F663U,
         .patch_offset = 13U,
@@ -160,37 +192,92 @@ inline constexpr std::array<ControlMapGateSignature, required_gate_count> keyboa
     },
 };
 
+inline constexpr std::array<ControlMapGateSignature, 1U> og_keyboard_gate_signatures{
+    ControlMapGateSignature{
+        .window_rva = 0x1B29B20U,
+        .patch_offset = 12U,
+        .expected_window = detail::og_gate_1_window,
+    },
+};
+
+[[nodiscard]] constexpr std::span<const ControlMapGateSignature> control_map_gate_signatures(
+    GameRuntime runtime) noexcept {
+    switch (runtime) {
+    case GameRuntime::og_1_10_163:
+        return og_keyboard_gate_signatures;
+    case GameRuntime::ae_1_11_240:
+        return ae_keyboard_gate_signatures;
+    }
+    return {};
+}
+
+namespace detail {
+
+template <std::size_t Count, inputnext::adapters::native::BytePatchBackend Backend>
+[[nodiscard]] inputnext::adapters::native::PatchTransactionReport apply_fixed_gate_transaction(
+    std::span<const inputnext::adapters::native::BytePatchTarget> targets,
+    std::span<const inputnext::adapters::native::ByteWindowView> windows,
+    inputnext::adapters::native::ExecutableCodeRange range,
+    Backend& backend,
+    inputnext::adapters::native::PatchTransactionMode mode) noexcept {
+    std::array<inputnext::adapters::native::BytePatchTarget, Count> exact_targets{};
+    for (std::size_t index = 0U; index < Count; ++index) {
+        exact_targets[index] = targets[index];
+    }
+    return inputnext::adapters::native::apply_byte_patch_transaction(exact_targets,
+        windows.first(Count),
+        range,
+        backend,
+        mode);
+}
+
+} // namespace detail
+
 /// Rejects writable or out-of-section code windows.
 [[nodiscard]] inline ControlMapBypassPlan plan_control_map_keyboard_bypass(
     std::span<const std::byte> image,
-    std::span<const inputnext::adapters::native::ImageSectionRange> sections) noexcept {
+    std::span<const inputnext::adapters::native::ImageSectionRange> sections,
+    std::span<const ControlMapGateSignature> gate_signatures) noexcept {
     ControlMapBypassPlan plan{};
-    if (image.empty() || sections.empty() ||
+    if (image.empty() || sections.empty() || gate_signatures.empty() ||
+        gate_signatures.size() > max_gate_count ||
         image.size() > std::numeric_limits<std::uint32_t>::max()) {
         return plan;
     }
 
-    std::array<detail::SiteMatchState, required_gate_count> states{};
-    for (std::size_t index = 0U; index < required_gate_count; ++index) {
-        const auto& signature = keyboard_gate_signatures[index];
+    plan.gate_count = gate_signatures.size();
+    std::size_t original_count{};
+    std::size_t patched_count{};
+    for (std::size_t index = 0U; index < gate_signatures.size(); ++index) {
+        const auto& signature = gate_signatures[index];
         plan.patch_rvas[index] = signature.patch_rva();
-        states[index] = detail::inspect_site_window(image, sections, signature);
-        if (states[index] == detail::SiteMatchState::mismatch) {
+        const auto state = detail::inspect_site_window(image, sections, signature);
+        if (state == detail::SiteMatchState::mismatch) {
             plan.status = ControlMapPlanStatus::signature_mismatch;
             return plan;
         }
+        if (state == detail::SiteMatchState::original_ja) {
+            ++original_count;
+        } else {
+            ++patched_count;
+        }
     }
 
-    if (states[0] == detail::SiteMatchState::original_ja &&
-        states[1] == detail::SiteMatchState::original_ja) {
+    if (original_count == gate_signatures.size()) {
         plan.status = ControlMapPlanStatus::ready_to_patch;
-    } else if (states[0] == detail::SiteMatchState::patched_jne &&
-               states[1] == detail::SiteMatchState::patched_jne) {
+    } else if (patched_count == gate_signatures.size()) {
         plan.status = ControlMapPlanStatus::already_patched;
     } else {
         plan.status = ControlMapPlanStatus::unexpected_site_state;
     }
     return plan;
+}
+
+[[nodiscard]] inline ControlMapBypassPlan plan_control_map_keyboard_bypass(
+    std::span<const std::byte> image,
+    std::span<const inputnext::adapters::native::ImageSectionRange> sections,
+    GameRuntime runtime) noexcept {
+    return plan_control_map_keyboard_bypass(image, sections, control_map_gate_signatures(runtime));
 }
 
 /// Install during plugin load while the target code and page protections are stable and no
@@ -199,8 +286,8 @@ template <inputnext::adapters::native::BytePatchBackend Backend>
 [[nodiscard]] inputnext::adapters::native::PatchTransactionReport apply_control_map_keyboard_bypass(
     const ControlMapBypassPlan& plan,
     const ControlMapPatchTarget& target,
-    Backend& backend) noexcept {
-    using inputnext::adapters::native::apply_byte_patch_transaction;
+    Backend& backend,
+    std::span<const ControlMapGateSignature> gate_signatures) noexcept {
     using inputnext::adapters::native::BytePatchTarget;
     using inputnext::adapters::native::ByteWindowView;
     using inputnext::adapters::native::ExecutableCodeRange;
@@ -211,8 +298,10 @@ template <inputnext::adapters::native::BytePatchBackend Backend>
 
     const bool applicable = plan.status == ControlMapPlanStatus::ready_to_patch ||
                             plan.status == ControlMapPlanStatus::already_patched;
-    if (!applicable || target.image_base == 0U || target.image_size == 0U ||
-        target.image_size > std::numeric_limits<std::uint32_t>::max() || target.sections.empty()) {
+    if (!applicable || gate_signatures.empty() || gate_signatures.size() > max_gate_count ||
+        plan.gate_count != gate_signatures.size() || target.image_base == 0U ||
+        target.image_size == 0U || target.image_size > std::numeric_limits<std::uint32_t>::max() ||
+        target.sections.empty()) {
         return PatchTransactionReport{
             .status = PatchTransactionStatus::rejected_plan,
             .byte_state = PatchByteState::unknown,
@@ -220,10 +309,10 @@ template <inputnext::adapters::native::BytePatchBackend Backend>
     }
 
     const auto image_size_u32 = static_cast<std::uint32_t>(target.image_size);
-    std::array<BytePatchTarget, required_gate_count> targets{};
-    std::array<ByteWindowView, required_gate_count> windows{};
-    for (std::size_t index = 0U; index < required_gate_count; ++index) {
-        const auto& signature = keyboard_gate_signatures[index];
+    std::array<BytePatchTarget, max_gate_count> targets{};
+    std::array<ByteWindowView, max_gate_count> windows{};
+    for (std::size_t index = 0U; index < gate_signatures.size(); ++index) {
+        const auto& signature = gate_signatures[index];
         const auto window_size = signature.expected_window.size();
         if (plan.patch_rvas[index] != signature.patch_rva() || window_size == 0U ||
             signature.patch_offset >= window_size ||
@@ -256,11 +345,23 @@ template <inputnext::adapters::native::BytePatchBackend Backend>
     const PatchTransactionMode mode = (plan.status == ControlMapPlanStatus::already_patched)
                                           ? PatchTransactionMode::verify_already_patched
                                           : PatchTransactionMode::apply_patch;
-    return apply_byte_patch_transaction(targets,
-        windows,
-        ExecutableCodeRange{.base_address = target.image_base, .size = target.image_size},
+    const ExecutableCodeRange range{.base_address = target.image_base, .size = target.image_size};
+    if (gate_signatures.size() == 1U) {
+        return detail::apply_fixed_gate_transaction<1U>(targets, windows, range, backend, mode);
+    }
+    return detail::apply_fixed_gate_transaction<2U>(targets, windows, range, backend, mode);
+}
+
+template <inputnext::adapters::native::BytePatchBackend Backend>
+[[nodiscard]] inputnext::adapters::native::PatchTransactionReport apply_control_map_keyboard_bypass(
+    const ControlMapBypassPlan& plan,
+    const ControlMapPatchTarget& target,
+    Backend& backend,
+    GameRuntime runtime) noexcept {
+    return apply_control_map_keyboard_bypass(plan,
+        target,
         backend,
-        mode);
+        control_map_gate_signatures(runtime));
 }
 
 } // namespace fallout4_adapter::native

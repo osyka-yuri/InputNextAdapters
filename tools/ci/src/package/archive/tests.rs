@@ -52,7 +52,7 @@ fn all_plugins_require_the_exact_named_export_set() {
         ),
         (
             Product::Fallout4,
-            &["F4SEPlugin_Load", "F4SEPlugin_Version"][..],
+            &["F4SEPlugin_Load", "F4SEPlugin_Query", "F4SEPlugin_Version"][..],
         ),
     ] {
         let mut exports = names
@@ -361,7 +361,7 @@ fn game_adapter_package_round_trip_verifies_required_payload() -> Result<()> {
             Product::Fallout4,
             Architecture::X64,
             EXPECTED_FALLOUT4_PAYLOAD,
-            &["F4SEPlugin_Load", "F4SEPlugin_Version"][..],
+            &["F4SEPlugin_Load", "F4SEPlugin_Query", "F4SEPlugin_Version"][..],
             0x8664_u16,
             0x20b_u16,
         ),

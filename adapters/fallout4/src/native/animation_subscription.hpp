@@ -1,15 +1,44 @@
 #pragma once
 
+#include "native/runtime_profile.hpp"
+
 #include <RE/B/BSAnimationGraphEvent.h>
 #include <RE/B/BSTEvent.h>
 #include <RE/P/PlayerCharacter.h>
 
 #include <atomic>
+#include <cstddef>
+#include <cstdint>
 
 namespace fallout4_adapter::native {
-inline constexpr std::uintptr_t graph_reference_acquire_rva = 0x528E47;
-inline constexpr std::uintptr_t graph_reference_release_rva = 0x528E53;
-inline constexpr std::uintptr_t animation_source_rva = 0x5292BA;
+struct AnimationRuntimeLayout {
+    std::uintptr_t acquire_rva{};
+    std::uintptr_t release_rva{};
+    std::uintptr_t source_rva{};
+};
+
+inline constexpr AnimationRuntimeLayout og_animation_runtime_layout{
+    .acquire_rva = 0x431163U,
+    .release_rva = 0x43116FU,
+    .source_rva = 0x432238U,
+};
+
+inline constexpr AnimationRuntimeLayout ae_animation_runtime_layout{
+    .acquire_rva = 0x528E47U,
+    .release_rva = 0x528E53U,
+    .source_rva = 0x5292BAU,
+};
+
+[[nodiscard]] constexpr const AnimationRuntimeLayout* animation_runtime_layout(
+    GameRuntime runtime) noexcept {
+    switch (runtime) {
+    case GameRuntime::og_1_10_163:
+        return &og_animation_runtime_layout;
+    case GameRuntime::ae_1_11_240:
+        return &ae_animation_runtime_layout;
+    }
+    return nullptr;
+}
 
 class AnimationGraphReference final {
 public:

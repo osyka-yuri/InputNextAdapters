@@ -1,5 +1,6 @@
 #pragma once
 
+#include "native/runtime_profile.hpp"
 #include "native/ui_capture.hpp"
 #include "native/ui_capture_abi.hpp"
 
@@ -18,11 +19,48 @@ class Main;
 
 namespace fallout4_adapter::native {
 inline constexpr std::size_t native_dispatch_pool_size = 128;
-inline constexpr std::uintptr_t native_dispatch_helper_rva = 0xBD50C0;
-inline constexpr std::uintptr_t native_dispatch_manager_slot_rva = 0x32A12F0;
-inline constexpr std::uintptr_t native_dispatch_main_call_rva = 0xC3151E;
-inline constexpr std::uintptr_t native_dispatch_main_message_loop_rva = 0xC336B0;
-inline constexpr std::uintptr_t native_dispatch_remap_button_rva = 0x166ED30;
+
+struct NativeDispatchProfile {
+    std::uintptr_t helper_rva{};
+    std::uintptr_t manager_slot_rva{};
+    std::uintptr_t main_call_rva{};
+    std::uintptr_t main_message_loop_rva{};
+    std::uintptr_t remap_button_rva{};
+    std::array<std::uint8_t, 7> main_arguments{};
+    std::array<std::uint8_t, 5> main_original_call{};
+};
+
+inline constexpr NativeDispatchProfile ae_native_dispatch_profile{
+    .helper_rva = 0xBD50C0U,
+    .manager_slot_rva = ae_ui_runtime_layout.static_offsets.manager_slot,
+    .main_call_rva = 0xC3151EU,
+    .main_message_loop_rva = 0xC336B0U,
+    .remap_button_rva = 0x166ED30U,
+    .main_arguments = {0x48, 0x8B, 0x0D, 0x12, 0xBC, 0x6A, 0x02},
+    .main_original_call = {0xE8, 0x8D, 0x21, 0x00, 0x00},
+};
+
+inline constexpr NativeDispatchProfile og_native_dispatch_profile{
+    .helper_rva = 0xCBCEA0U,
+    .manager_slot_rva = og_ui_runtime_layout.static_offsets.manager_slot,
+    .main_call_rva = 0xD36D6EU,
+    .main_message_loop_rva = 0xD38B40U,
+    .remap_button_rva = 0x1B27D50U,
+    .main_arguments = {0x48, 0x8B, 0x0D, 0x0A, 0xD5, 0xD6, 0x04},
+    .main_original_call = {0xE8, 0xCD, 0x1D, 0x00, 0x00},
+};
+
+[[nodiscard]] constexpr const NativeDispatchProfile* native_dispatch_profile(
+    GameRuntime runtime) noexcept {
+    switch (runtime) {
+    case GameRuntime::og_1_10_163:
+        return &og_native_dispatch_profile;
+    case GameRuntime::ae_1_11_240:
+        return &ae_native_dispatch_profile;
+    }
+    return nullptr;
+}
+
 inline constexpr std::array<std::uint8_t, 8> native_dispatch_helper_guard{
     0x48,
     0x83,
@@ -48,22 +86,16 @@ inline constexpr std::array<std::uint8_t, 13> native_dispatch_remap_guard{
     0xEC,
     0x40,
 };
-inline constexpr std::array<std::uint8_t, 7> native_dispatch_main_arguments{
-    0x48,
-    0x8B,
-    0x0D,
-    0x12,
-    0xBC,
-    0x6A,
-    0x02,
-};
-inline constexpr std::array<std::uint8_t, 5> native_dispatch_main_original_call{
-    0xE8,
-    0x8D,
-    0x21,
-    0x00,
-    0x00,
-};
+inline constexpr std::size_t native_dispatch_remap_replay_size = 6U;
+
+static_assert([] consteval {
+    for (std::size_t i = 0U; i < ui_capture_helper_prologue.size(); ++i) {
+        if (native_dispatch_helper_guard[i] != ui_capture_helper_prologue[i]) {
+            return false;
+        }
+    }
+    return true;
+}());
 
 enum class NativeDispatchInstall : std::uint8_t {
     unavailable_before_attempt,
@@ -156,12 +188,11 @@ struct NativeDispatchTargets {
     const auto remap_target = static_cast<std::uint64_t>(targets.remap_interceptor);
     std::memcpy(allocation.data() + remap_cell_offset, &remap_target, sizeof(remap_target));
 
-    constexpr std::array<std::uint8_t, 6> remap_prologue{0x48, 0x89, 0x5C, 0x24, 0x10, 0x56};
     const REL::ASM::JMP14 remap_jump{targets.remap_continuation};
     std::memcpy(allocation.data() + remap_gateway_offset,
-        remap_prologue.data(),
-        remap_prologue.size());
-    std::memcpy(allocation.data() + remap_gateway_offset + remap_prologue.size(),
+        native_dispatch_remap_guard.data(),
+        native_dispatch_remap_replay_size);
+    std::memcpy(allocation.data() + remap_gateway_offset + native_dispatch_remap_replay_size,
         &remap_jump,
         sizeof(remap_jump));
     return true;
@@ -218,11 +249,12 @@ struct NativeDispatchTargets {
     std::span<const std::byte> main_arguments,
     std::span<const std::byte> main_call,
     std::uintptr_t main_call_address,
-    std::uintptr_t image) noexcept {
+    std::uintptr_t image,
+    const NativeDispatchProfile& profile) noexcept {
     if (helper.size() < native_dispatch_helper_guard.size() ||
         remap.size() < native_dispatch_remap_guard.size() ||
-        main_arguments.size() < native_dispatch_main_arguments.size() ||
-        main_call.size() < native_dispatch_main_original_call.size() || image == 0) {
+        main_arguments.size() < profile.main_arguments.size() ||
+        main_call.size() < profile.main_original_call.size() || image == 0) {
         return false;
     }
 
@@ -234,17 +266,17 @@ struct NativeDispatchTargets {
                    native_dispatch_remap_guard.data(),
                    native_dispatch_remap_guard.size()) == 0 &&
                std::memcmp(main_arguments.data(),
-                   native_dispatch_main_arguments.data(),
-                   native_dispatch_main_arguments.size()) == 0;
+                   profile.main_arguments.data(),
+                   profile.main_arguments.size()) == 0;
     };
     const auto main_call_matches = [&] {
         return main_call_address <= UINTPTR_MAX - 5U &&
-               image <= UINTPTR_MAX - native_dispatch_main_message_loop_rva &&
+               image <= UINTPTR_MAX - profile.main_message_loop_rva &&
                std::memcmp(main_call.data(),
-                   native_dispatch_main_original_call.data(),
-                   native_dispatch_main_original_call.size()) == 0 &&
+                   profile.main_original_call.data(),
+                   profile.main_original_call.size()) == 0 &&
                decode_native_dispatch_call5_target(main_call, main_call_address) ==
-                   image + native_dispatch_main_message_loop_rva;
+                   image + profile.main_message_loop_rva;
     };
     return original_guards_match() && main_call_matches();
 }

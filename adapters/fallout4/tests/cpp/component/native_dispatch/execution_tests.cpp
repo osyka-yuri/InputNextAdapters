@@ -12,6 +12,8 @@
 #include <catch2/catch_test_macros.hpp>
 #undef FAIL
 
+#include "common/tests/native/virtual_allocation.hpp"
+
 #include <array>
 #include <atomic>
 #include <cstddef>
@@ -24,6 +26,7 @@
 
 namespace fallout4_adapter::tests::dispatch {
 using namespace fallout4_adapter::native;
+using inputnext::adapters::native::testing::ScopedVirtualAllocation;
 
 namespace {
 const RE::BSFixedString& empty_remap_event_argument() {
@@ -106,7 +109,7 @@ TEST_CASE("fallout4.native_dispatch.production_main_relay_remap_gateway",
     constexpr std::size_t page_size = 4096;
     ScopedVirtualAllocation const page_region{page_size, PAGE_EXECUTE_READWRITE};
     ScopedGatewayCallbackState const callback_state;
-    auto* page = page_region.get();
+    auto* page = page_region.data();
     check(page != nullptr, "host fixture allocates an executable page for production relays");
     if (!page) {
         return;

@@ -1,15 +1,17 @@
 #include "bindings.hpp"
 
-#include "animation_subscription.hpp"
-#include "diagnostic_logging.hpp"
-#include "dispatch.hpp"
-#include "observation.hpp"
-#include "ui_capture.hpp"
-
+// Include CommonLibF4 RE headers before headers that pull <Windows.h> (defines MAX_PATH).
 #include <RE/B/BGSObjectInstance.h>
 #include <RE/B/BSSpinLock.h>
 #include <RE/B/BSTEvent.h>
 #include <RE/T/TESForm.h> // IWYU pragma: keep
+
+#include "diagnostic_logging.hpp"
+#include "dispatch.hpp"
+#include "observation.hpp"
+#include "runtime_profile.hpp"
+#include "runtime_signatures.hpp"
+#include "ui_capture.hpp"
 
 #include <Windows.h>
 #ifdef ERROR
@@ -38,6 +40,9 @@ struct CheckedModule {
     std::size_t size{};
     std::array<common_native::ImageSectionRange, common_native::pe_max_sections> sections{};
     std::size_t section_count{};
+    std::uintptr_t register_event_rva{};
+    std::uintptr_t context_lock_rva{};
+    std::uintptr_t menu_lock_rva{};
 };
 
 struct AddressRange {
@@ -120,7 +125,38 @@ bool matches(const std::byte* image,
            std::memcmp(image + rva, bytes.data(), bytes.size()) == 0;
 }
 
-CheckedModule find_checked_module() noexcept {
+[[nodiscard]] bool verify_signature_list(const std::byte* image,
+    std::span<const detail::SignatureCheck> checks,
+    std::span<const common_native::ImageSectionRange> sections,
+    std::size_t image_size) noexcept {
+    return std::ranges::all_of(checks, [&](const auto& signature) noexcept {
+        if (!matches(image, signature.rva, signature.bytes, sections, image_size)) {
+            log_warn("Fallout 4 instruction signature is unreadable or mismatched at RVA "
+                     "0x{:X}; compatibility not confirmed.",
+                signature.rva);
+            return false;
+        }
+        return true;
+    });
+}
+
+[[nodiscard]] consteval bool ui_locks_aligned(const UiRuntimeLayout& layout) noexcept {
+    return (layout.context_stack_lock_rva % alignof(RE::BSReadWriteLock)) == 0U &&
+           (layout.menu_stack_lock_rva % alignof(RE::BSReadWriteLock)) == 0U;
+}
+
+static_assert(ui_locks_aligned(ae_ui_runtime_layout));
+static_assert(ui_locks_aligned(og_ui_runtime_layout));
+
+CheckedModule find_checked_module(GameRuntime runtime) noexcept {
+    const auto* const ui_layout = ui_runtime_layout(runtime);
+    const auto* const dispatch_layout = native_dispatch_profile(runtime);
+    const auto register_event = register_weapon_fired_rva(runtime);
+    const auto signatures = detail::required_runtime_signatures(runtime);
+    if (!ui_layout || !dispatch_layout || !register_event || signatures.empty()) {
+        return {};
+    }
+
     auto* const image = reinterpret_cast<std::byte*>(GetModuleHandleW(nullptr));
     if (!image) {
         return {};
@@ -153,460 +189,44 @@ CheckedModule find_checked_module() noexcept {
                  "confirmed.");
         return {};
     }
-    static_assert((input_context_stack_lock_rva % alignof(RE::BSReadWriteLock)) == 0U);
-    static_assert((menu_stack_lock_rva % alignof(RE::BSReadWriteLock)) == 0U);
+
+    module.register_event_rva = *register_event;
+    module.context_lock_rva = ui_layout->context_stack_lock_rva;
+    module.menu_lock_rva = ui_layout->menu_stack_lock_rva;
+
     const std::span<const common_native::ImageSectionRange> sections{module.sections.data(),
         module.section_count};
 
-    // Verified instruction signatures and payload guards. See docs/bindings.md for details.
-    static constexpr std::array<std::uint8_t, 15> registration{
-        0x48,
-        0x8B,
-        0xD1,
-        0x48,
-        0x8D,
-        0x0D,
-        0x56,
-        0x4E,
-        0xC8,
-        0x02,
-        0xE9,
-        0x01,
-        0xBB,
-        0x00,
-        0x00,
-    };
-    static constexpr std::array<std::uint8_t, 15> unregistration{
-        0x48,
-        0x8B,
-        0xD1,
-        0x48,
-        0x8D,
-        0x0D,
-        0x36,
-        0x4E,
-        0xC8,
-        0x02,
-        0xE9,
-        0x91,
-        0xC1,
-        0x00,
-        0x00,
-    };
-    static constexpr std::array<std::uint8_t, 59> construction{
-        0x48,
-        0x8B,
-        0x85,
-        0x08,
-        0x01,
-        0x00,
-        0x00,
-        0xF0,
-        0xFF,
-        0x40,
-        0x28,
-        0x4C,
-        0x8B,
-        0xAD,
-        0x00,
-        0x01,
-        0x00,
-        0x00,
-        0x4C,
-        0x89,
-        0x6D,
-        0x60,
-        0x48,
-        0x89,
-        0x45,
-        0x68,
-        0xF0,
-        0xFF,
-        0x40,
-        0x28,
-        0x48,
-        0x89,
-        0x45,
-        0x68,
-        0x48,
-        0x8D,
-        0x55,
-        0x60,
-        0x48,
-        0x8D,
-        0x44,
-        0x24,
-        0x58,
-        0x48,
-        0x8D,
-        0x0D,
-        0x37,
-        0x0C,
-        0xC8,
-        0x02,
-        0x48,
-        0x89,
-        0x45,
-        0x70,
-        0xE8,
-        0x4E,
-        0x76,
-        0x00,
-        0x00,
-    };
-    static constexpr std::array<std::uint8_t, 18> vats_payload{
-        0x48,
-        0x39,
-        0x42,
-        0x08,
-        0x0F,
-        0x85,
-        0x3A,
-        0x02,
-        0x00,
-        0x00,
-        0x48,
-        0x8B,
-        0x42,
-        0x10,
-        0x83,
-        0x78,
-        0x18,
-        0x00,
-    };
-    static constexpr std::array<std::uint8_t, 12> push_input_context_lock{
-        0x48,
-        0x8D,
-        0x0D,
-        0x2E,
-        0x04,
-        0xD3,
-        0x01,
-        0xE8,
-        0x11,
-        0x9D,
-        0xFE,
-        0xFF,
-    };
-    static constexpr std::array<std::uint8_t, 23> pop_input_context_lock{
-        0x48,
-        0x8D,
-        0x0D,
-        0x53,
-        0x03,
-        0xD3,
-        0x01,
-        0x44,
-        0x89,
-        0x7C,
-        0x24,
-        0x50,
-        0x41,
-        0x8B,
-        0xFF,
-        0x44,
-        0x8B,
-        0xF2,
-        0xE8,
-        0x2B,
-        0x9C,
-        0xFE,
-        0xFF,
-    };
-    static constexpr std::array<std::uint8_t, 8>
-        ui_helper_entry{0x48, 0x83, 0xEC, 0x28, 0x84, 0xC9, 0x74, 0x27};
-    static constexpr std::array<std::uint8_t, 10> ui_helper_state_check{
-        0x83,
-        0x79,
-        0x68,
-        0x00,
-        0x0F,
-        0x85,
-        0xAC,
-        0x00,
-        0x00,
-        0x00,
-    };
-    static constexpr std::array<std::uint8_t, 7>
-        ui_helper_start_state{0xC7, 0x41, 0x68, 0x02, 0x00, 0x00, 0x00};
-    static constexpr std::array<std::uint8_t, 25> ui_helper_stop_wait{
-        0x83,
-        0x79,
-        0x68,
-        0x02,
-        0x75,
-        0x13,
-        0x44,
-        0x89,
-        0x41,
-        0x68,
-        0xBA,
-        0xFF,
-        0xFF,
-        0xFF,
-        0xFF,
-        0x48,
-        0x8B,
-        0x49,
-        0x60,
-        0xFF,
-        0x15,
-        0xB5,
-        0xB1,
-        0x86,
-        0x01,
-    };
-    static constexpr std::array<std::uint8_t, 5> ui_helper_noop_return{0x48,
-        0x83,
-        0xC4,
-        0x28,
-        0xC3};
-    static constexpr std::array<std::uint8_t, 8>
-        manager_static_storage{0x48, 0x8D, 0x3D, 0xF3, 0xCD, 0x6C, 0x02, 0x48};
-    static constexpr std::array<std::uint8_t, 7>
-        manager_publish_slot{0x48, 0x89, 0x3D, 0xAD, 0xCD, 0x6C, 0x02};
-    static constexpr std::array<std::uint8_t, 7>
-        manager_init_state{0x44, 0x89, 0x2D, 0x0D, 0xCE, 0x6C, 0x02};
-    static constexpr std::array<std::uint8_t, 7>
-        manager_init_shutdown{0x40, 0x88, 0x35, 0xFB, 0xCD, 0x6C, 0x02};
-    static constexpr std::array<std::uint8_t, 7>
-        manager_init_running{0x40, 0x88, 0x35, 0xEC, 0xCD, 0x6C, 0x02};
-    static constexpr std::array<std::uint8_t, 4> manager_kill_shutdown{0xC6, 0x43, 0x6C, 0x01};
-    static constexpr std::array<std::uint8_t, 8> manager_kill_running_wait{
-        0x0F,
-        0xB6,
-        0x43,
-        0x6E,
-        0x84,
-        0xC0,
-        0x74,
-        0x14,
-    };
-    static constexpr std::array<std::uint8_t, 7>
-        manager_kill_clear_slot{0x48, 0x89, 0x2D, 0x06, 0xC3, 0x6C, 0x02};
-    static constexpr std::array<std::uint8_t, 19> native_process_lock_release{
-        0x44,
-        0x89,
-        0x82,
-        0xD8,
-        0x01,
-        0x00,
-        0x00,
-        0x0F,
-        0xAE,
-        0xF0,
-        0xF0,
-        0x44,
-        0x0F,
-        0xB1,
-        0x82,
-        0xDC,
-        0x01,
-        0x00,
-        0x00,
-    };
-    static constexpr std::array<std::uint8_t, 29> process_spin_lock_acquire{
-        0x48,
-        0x89,
-        0x74,
-        0x24,
-        0x18,
-        0x57,
-        0x48,
-        0x83,
-        0xEC,
-        0x20,
-        0x48,
-        0x8B,
-        0xF9,
-        0xFF,
-        0x15,
-        0x95,
-        0x2A,
-        0x16,
-        0x02,
-        0x8B,
-        0xF0,
-        0x39,
-        0x07,
-        0x75,
-        0x0F,
-        0xF0,
-        0xFF,
-        0x47,
-        0x04,
-    };
-    static constexpr std::array<std::uint8_t, 5> process_messages_lock_call{0xE8,
-        0xF1,
-        0xD0,
-        0x85,
-        0xFE};
-    static constexpr std::array<std::uint8_t, 6> process_messages_unlock_cas{0xF0,
-        0x41,
-        0x0F,
-        0xB1,
-        0x5E,
-        0x04};
-    static constexpr std::array<std::uint8_t, 5> process_messages_unlock_decrement{0xF0,
-        0x41,
-        0xFF,
-        0x4E,
-        0x04};
-    static constexpr std::array<std::uint8_t, 12> menu_stack_read_lock{
-        0x48,
-        0x8D,
-        0x0D,
-        0x75,
-        0xA3,
-        0x33,
-        0x02,
-        0xE8,
-        0x88,
-        0x64,
-        0xBD,
-        0xFF,
-    };
-    static constexpr std::array<std::uint8_t, 12> menu_stack_read_unlock{
-        0x48,
-        0x8D,
-        0x0D,
-        0x4A,
-        0xA2,
-        0x33,
-        0x02,
-        0xE8,
-        0xBD,
-        0x65,
-        0xBD,
-        0xFF,
-    };
-    static constexpr std::array<std::uint8_t, 12> menu_stack_write_lock{
-        0x48,
-        0x8D,
-        0x0D,
-        0xE8,
-        0xA1,
-        0x33,
-        0x02,
-        0xE8,
-        0xFB,
-        0x62,
-        0xBD,
-        0xFF,
-    };
-    static constexpr std::array<std::uint8_t, 12> menu_stack_write_unlock{
-        0x48,
-        0x8D,
-        0x0D,
-        0xBC,
-        0xA1,
-        0x33,
-        0x02,
-        0xE8,
-        0x2F,
-        0x65,
-        0xBD,
-        0xFF,
-    };
-    static constexpr std::array<std::uint8_t, 16> rw_try_read_subset{
-        0x33,
-        0xC0,
-        0xBE,
-        0x01,
-        0x00,
-        0x00,
-        0x00,
-        0xF0,
-        0x0F,
-        0xB1,
-        0x77,
-        0x04,
-        0x74,
-        0x25,
-        0x66,
-        0x0F,
-    };
-    static constexpr std::array<std::uint8_t, 5> rw_read_release{0xF0, 0xFF, 0x49, 0x04, 0xC3};
-
-    struct SignatureCheck {
-        std::uintptr_t rva{};
-        std::span<const std::uint8_t> bytes;
-    };
-
-    static constexpr std::array<SignatureCheck, 30> signature_checks{
-        {
-            {.rva = register_rva, .bytes = registration},
-            {.rva = 0x476020, .bytes = unregistration},
-            {.rva = 0x47A1F7, .bytes = construction},
-            {.rva = 0xE5D36E, .bytes = vats_payload},
-            {.rva = 0x166F763, .bytes = push_input_context_lock},
-            {.rva = 0x166F83E, .bytes = pop_input_context_lock},
-            {.rva = 0xBD50C0, .bytes = ui_helper_entry},
-            {.rva = 0xBD50CF, .bytes = ui_helper_state_check},
-            {.rva = 0xBD50D9, .bytes = ui_helper_start_state},
-            {.rva = 0xBD514A, .bytes = ui_helper_stop_wait},
-            {.rva = 0xBD5185, .bytes = ui_helper_noop_return},
-            {.rva = 0xBD4526, .bytes = manager_static_storage},
-            {.rva = 0xBD453C, .bytes = manager_publish_slot},
-            {.rva = 0xBD4574, .bytes = manager_init_state},
-            {.rva = 0xBD458A, .bytes = manager_init_shutdown},
-            {.rva = 0xBD459B, .bytes = manager_init_running},
-            {.rva = 0xBD4FAA, .bytes = manager_kill_shutdown},
-            {.rva = 0xBD4FB4, .bytes = manager_kill_running_wait},
-            {.rva = 0xBD4FE3, .bytes = manager_kill_clear_slot},
-            {.rva = 0xBD5127, .bytes = native_process_lock_release},
-            {.rva = 0x2DD800, .bytes = process_spin_lock_acquire},
-            {.rva = 0x1A8070A, .bytes = process_messages_lock_call},
-            {.rva = 0x1A81790, .bytes = process_messages_unlock_cas},
-            {.rva = 0x1A817E1, .bytes = process_messages_unlock_decrement},
-            {.rva = 0x1A82FEC, .bytes = menu_stack_read_lock},
-            {.rva = 0x1A83117, .bytes = menu_stack_read_unlock},
-            {.rva = 0x1A83179, .bytes = menu_stack_write_lock},
-            {.rva = 0x1A831A5, .bytes = menu_stack_write_unlock},
-            {.rva = 0x165953C, .bytes = rw_try_read_subset},
-            {.rva = 0x16596D0, .bytes = rw_read_release},
-        },
-    };
-    for (const auto& signature : signature_checks) {
-        if (!matches(image, signature.rva, signature.bytes, sections, image_size)) {
-            log_warn("Fallout 4 instruction signature is unreadable or mismatched at RVA "
-                     "0x{:X}; compatibility not confirmed.",
-                signature.rva);
-            return {};
-        }
+    if (!verify_signature_list(image, signatures, sections, image_size)) {
+        return {};
     }
 
-    // Static address ranges accessed by the native adapter layer (locks, manager instance, hook sites).
-    constexpr std::array required_static_ranges{
-        AddressRange{.rva = register_rva, .size = registration.size(), .kind = PeAddressKind::code},
-        AddressRange{.rva = input_context_stack_lock_rva,
+    // Core non-signature ranges accessed by the adapter (engine locks, static UI storage, and
+    // unguarded trampoline destinations). Signature-checked entry points above are already verified.
+    // Optional subsystems (animation graph subscription, LED optional IDs) validate their own ranges.
+    const std::array required_static_ranges{
+        AddressRange{.rva = module.context_lock_rva,
             .size = sizeof(RE::BSReadWriteLock),
             .kind = PeAddressKind::writable_data},
-        AddressRange{.rva = ui_static_slot_rva,
+        AddressRange{.rva = ui_layout->static_offsets.manager_slot,
             .size = sizeof(std::uintptr_t),
             .kind = PeAddressKind::writable_data},
-        AddressRange{.rva = ui_static_storage_rva,
+        AddressRange{.rva = ui_layout->static_storage_rva,
             .size = ui_static_storage_size,
             .kind = PeAddressKind::writable_data},
-        AddressRange{.rva = menu_stack_lock_rva,
+        AddressRange{.rva = module.menu_lock_rva,
             .size = sizeof(RE::BSReadWriteLock),
             .kind = PeAddressKind::writable_data},
-        AddressRange{.rva = native_dispatch_helper_rva,
-            .size = native_dispatch_helper_guard.size(),
-            .kind = PeAddressKind::code},
-        AddressRange{.rva = native_dispatch_main_call_rva - native_dispatch_main_arguments.size(),
+        AddressRange{.rva = dispatch_layout->main_call_rva - dispatch_layout->main_arguments.size(),
             .size =
-                native_dispatch_main_arguments.size() + native_dispatch_main_original_call.size(),
+                dispatch_layout->main_arguments.size() + dispatch_layout->main_original_call.size(),
             .kind = PeAddressKind::code},
-        AddressRange{.rva = native_dispatch_main_message_loop_rva,
-            .size = 5,
+        AddressRange{.rva = dispatch_layout->main_message_loop_rva,
+            .size = dispatch_layout->main_original_call.size(),
             .kind = PeAddressKind::code},
-        AddressRange{.rva = native_dispatch_remap_button_rva,
+        AddressRange{.rva = dispatch_layout->remap_button_rva,
             .size = native_dispatch_remap_guard.size(),
             .kind = PeAddressKind::code},
-        AddressRange{.rva = graph_reference_acquire_rva, .size = 4, .kind = PeAddressKind::code},
-        AddressRange{.rva = graph_reference_release_rva, .size = 25, .kind = PeAddressKind::code},
-        AddressRange{.rva = animation_source_rva, .size = 9, .kind = PeAddressKind::code},
     };
     for (const auto& range : required_static_ranges) {
         if (range.size > UINT32_MAX || !range_within_image(range.rva, range.size, image_size)) {
@@ -651,7 +271,12 @@ CheckedModule find_checked_module() noexcept {
 }
 
 const CheckedModule& checked_image() noexcept {
-    static const CheckedModule module = find_checked_module();
+    static const CheckedModule uninitialized{};
+    const auto runtime = active_game_runtime();
+    if (!runtime) {
+        return uninitialized;
+    }
+    static const CheckedModule module = find_checked_module(*runtime);
     return module;
 }
 
@@ -732,12 +357,17 @@ void* checked_code_pointer(std::uintptr_t rva, std::uint32_t expected_size) noex
 }
 
 RE::BSReadWriteLock* input_context_stack_lock() noexcept {
-    return prevalidated_writable_at<RE::BSReadWriteLock>(checked_image(),
-        input_context_stack_lock_rva);
+    const auto& module = checked_image();
+    return module.image
+               ? prevalidated_writable_at<RE::BSReadWriteLock>(module, module.context_lock_rva)
+               : nullptr;
 }
 
 RE::BSReadWriteLock* menu_stack_lock() noexcept {
-    return prevalidated_writable_at<RE::BSReadWriteLock>(checked_image(), menu_stack_lock_rva);
+    const auto& module = checked_image();
+    return module.image
+               ? prevalidated_writable_at<RE::BSReadWriteLock>(module, module.menu_lock_rva)
+               : nullptr;
 }
 
 bool register_weapon_fired(const RE::BSTEventSink<WeaponFiredEvent>* sink) noexcept {
@@ -746,7 +376,7 @@ bool register_weapon_fired(const RE::BSTEventSink<WeaponFiredEvent>* sink) noexc
         return false;
     }
     using Register = void (*)(const RE::BSTEventSink<WeaponFiredEvent>*);
-    reinterpret_cast<Register>(module.image + register_rva)(sink);
+    reinterpret_cast<Register>(module.image + module.register_event_rva)(sink);
     return true;
 }
 

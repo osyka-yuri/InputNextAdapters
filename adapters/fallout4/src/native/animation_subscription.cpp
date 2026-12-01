@@ -2,6 +2,7 @@
 
 #include "bindings.hpp"
 #include "diagnostic_logging.hpp"
+#include "runtime_profile.hpp"
 
 #include <RE/B/BSAnimationGraphManager.h>
 #include <RE/B/BSSpinLock.h>
@@ -37,10 +38,43 @@ template <std::size_t Size>
     return code && std::memcmp(code, bytes.data(), bytes.size()) == 0;
 }
 
-[[nodiscard]] bool animation_layout_available() noexcept {
-    static const bool available = [] {
-        constexpr std::array<std::uint8_t, 4> acquire{0xF0, 0xFF, 0x40, 0x08};
-        constexpr std::array<std::uint8_t, 25> release{
+[[nodiscard]] bool check_runtime_animation_layout(GameRuntime runtime) noexcept {
+    constexpr std::array<std::uint8_t, 4> acquire{0xF0, 0xFF, 0x40, 0x08};
+    const auto* const layout = animation_runtime_layout(runtime);
+    if (!layout) {
+        return false;
+    }
+    bool matched = false;
+    if (runtime == GameRuntime::og_1_10_163) {
+        constexpr std::array<std::uint8_t, 17> og_release{
+            0xF0,
+            0xFF,
+            0x49,
+            0x08,
+            0x75,
+            0x0B,
+            0x4C,
+            0x8B,
+            0x01,
+            0xBA,
+            0x01,
+            0x00,
+            0x00,
+            0x00,
+            0x41,
+            0xFF,
+            0x10,
+        };
+        constexpr std::array<std::uint8_t, 9>
+            og_source_offset{0x48, 0x83, 0xC1, 0x68, 0xE8, 0xEF, 0x1A, 0x00, 0x00};
+        static_assert(acquire[3] == graph_reference_count_offset);
+        static_assert(og_release[3] == graph_reference_count_offset);
+        static_assert(og_source_offset[3] == animation_source_offset);
+        matched = matches(layout->acquire_rva, acquire) &&
+                  matches(layout->release_rva, og_release) &&
+                  matches(layout->source_rva, og_source_offset);
+    } else {
+        constexpr std::array<std::uint8_t, 25> ae_release{
             0xB8,
             0xFF,
             0xFF,
@@ -68,17 +102,28 @@ template <std::size_t Size>
             0x10,
         };
         constexpr std::array<std::uint8_t, 9>
-            source_offset{0x48, 0x83, 0xC1, 0x68, 0xE8, 0x3D, 0x15, 0x00, 0x00};
-        const bool matched = matches(graph_reference_acquire_rva, acquire) &&
-                             matches(graph_reference_release_rva, release) &&
-                             matches(animation_source_rva, source_offset);
-        if (!matched) {
-            log_warn("Fallout 4 animation graph instruction signatures did not match; "
-                     "compatibility not confirmed.");
-            return false;
-        }
-        return true;
-    }();
+            ae_source_offset{0x48, 0x83, 0xC1, 0x68, 0xE8, 0x3D, 0x15, 0x00, 0x00};
+        static_assert(acquire[3] == graph_reference_count_offset);
+        static_assert(ae_release[9] == graph_reference_count_offset);
+        static_assert(ae_source_offset[3] == animation_source_offset);
+        matched = matches(layout->acquire_rva, acquire) &&
+                  matches(layout->release_rva, ae_release) &&
+                  matches(layout->source_rva, ae_source_offset);
+    }
+    if (!matched) {
+        log_warn("Fallout 4 animation graph instruction signatures did not match; "
+                 "compatibility not confirmed.");
+        return false;
+    }
+    return true;
+}
+
+[[nodiscard]] bool animation_layout_available() noexcept {
+    const auto runtime = active_game_runtime();
+    if (!runtime) {
+        return false;
+    }
+    static const bool available = check_runtime_animation_layout(*runtime);
     return available;
 }
 

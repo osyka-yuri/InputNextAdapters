@@ -63,8 +63,8 @@
       "dependencies": [
         {
           "name": "commonlibf4",
-          "repository": "https://github.com/libxse/commonlibf4.git",
-          "revision": "5bf0ee911e9a4218638617271940cc4103a52e97",
+          "repository": "https://github.com/Dear-Modding-FO4/commonlibf4.git",
+          "revision": "9c1af98bf5df2c27005e52efbff39d9f60d6bb93",
           "path": "dependencies/fallout4/commonlibf4",
           "fetchContent": "fallout4_commonlibf4",
           "patches": [
@@ -72,12 +72,24 @@
               "id": "inputnext-commonlibf4-animation-manager-destructor-v1",
               "path": "include/RE/B/BSAnimationGraphManager.h",
               "inputSha256": {
-                "lf": "6d498c67627d534bd613c9f3f12fe3b4e966d60321b49de5ddb27c969e3f0d7b",
-                "crlf": "0875855e8ade9f3cadd8198fd516d48cab72e051e502ea571fd4671229a9b988"
+                "lf": "d077788746fcc60e8882b11d130682e7b1e6dbbe70113b6be68443729d6605d8",
+                "crlf": "f2bcfc061b0a0343f3c22e32c4d761f2a066f4770c1350a25f747d54be44bae1"
               },
               "outputSha256": {
-                "lf": "5c483703ba54a10a7ec051109072acfd866ea24376dad3a59ad8f93729a3facb",
-                "crlf": "59977a1acf8400caab11ee071e617c7da118da3c7ba6c50cfc84173134265cba"
+                "lf": "3cb3283c85551e2328b5661934bf72972792aa089c39d9d9f628ab43db586ae6",
+                "crlf": "f52e9562d92cae34633b0c12171851331e86c932958bc45022003914f6742eba"
+              }
+            },
+            {
+              "id": "inputnext-commonlibf4-bshkb-ragdoll-member-v1",
+              "path": "src/RE/B/BShkbAnimationGraph.cpp",
+              "inputSha256": {
+                "lf": "51031088b47e08f3d9350d524e3ebe2ef6ac6fc96b5279939c9e4cbf18b87701",
+                "crlf": "c8cc1705f1a943908177df288938ebe36b52bc51bd16abeae1a5a646d27456a6"
+              },
+              "outputSha256": {
+                "lf": "048b6ff6aae4dfc7ccc7e46af19a6a2c413e185e8b14bda3c9cc84d7628b663d",
+                "crlf": "db07b622c8e69b663611e2a43b345f7917294d9caa23c505142616fe99ce4535"
               }
             }
           ],
@@ -85,8 +97,8 @@
             {
               "name": "commonlib-shared",
               "path": "lib/commonlib-shared",
-              "repository": "https://github.com/libxse/commonlib-shared.git",
-              "revision": "29fbdb0e2dc548c9ab22f6964981d75090dc9094"
+              "repository": "https://github.com/Dear-Modding-FO4/commonlib-shared.git",
+              "revision": "5408d22adf937cc00e0ccd4bdeef66021172884d"
             }
           ]
         },

@@ -1,12 +1,14 @@
 #include "common/native/byte_patch.hpp"
 #include "keyboard_bypass_test_support.hpp"
 #include "native/keyboard_bypass_plan.hpp"
+#include "native/runtime_profile.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 // Include after Catch2 headers because this pulls <Windows.h>.
 #include "common/native/windows_byte_patch.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -42,7 +44,8 @@ struct Fallout4BypassFixture final {
 Fallout4BypassFixture make_bypass_fixture() {
     Fallout4BypassFixture fixture{};
     write_signature_windows(fixture.image, original_ja_opcode);
-    fixture.plan = plan_control_map_keyboard_bypass(fixture.image, fixture.sections);
+    fixture.plan =
+        plan_control_map_keyboard_bypass(fixture.image, fixture.sections, GameRuntime::ae_1_11_240);
     REQUIRE(fixture.plan.status == ControlMapPlanStatus::ready_to_patch);
     return fixture;
 }
@@ -61,7 +64,10 @@ TEST_CASE("fallout4.keyboard_bypass.handles_write_failures", "[unit][fallout4][k
             .protection_restored = true,
             .win32_error = 5U,
         };
-        const auto report = apply_control_map_keyboard_bypass(fixture.plan, target, backend);
+        const auto report = apply_control_map_keyboard_bypass(fixture.plan,
+            target,
+            backend,
+            GameRuntime::ae_1_11_240);
         CHECK(report.status == PatchTransactionStatus::write_failed_clean);
         CHECK(report.byte_state == PatchByteState::original);
         CHECK(report.apply_win32_error == 5U);
@@ -80,7 +86,10 @@ TEST_CASE("fallout4.keyboard_bypass.handles_write_failures", "[unit][fallout4][k
             .cache_flushed = false,
             .protection_restored = true,
         };
-        const auto report = apply_control_map_keyboard_bypass(fixture.plan, target, backend);
+        const auto report = apply_control_map_keyboard_bypass(fixture.plan,
+            target,
+            backend,
+            GameRuntime::ae_1_11_240);
         CHECK(report.status == PatchTransactionStatus::write_failed_rolled_back);
         CHECK(report.byte_state == PatchByteState::original);
         CHECK(report.all_caches_flushed);
@@ -125,7 +134,10 @@ TEST_CASE("fallout4.keyboard_bypass.reports_incomplete_rollback",
             .protection_restored = true,
             .win32_error = 1450U,
         };
-        const auto report = apply_control_map_keyboard_bypass(fixture.plan, target, backend);
+        const auto report = apply_control_map_keyboard_bypass(fixture.plan,
+            target,
+            backend,
+            GameRuntime::ae_1_11_240);
         CHECK(report.status == PatchTransactionStatus::write_failed_partial);
         CHECK(report.byte_state == PatchByteState::original);
         CHECK_FALSE(report.all_caches_flushed);
@@ -149,7 +161,10 @@ TEST_CASE("fallout4.keyboard_bypass.reports_incomplete_rollback",
             .cache_flushed = false,
             .protection_restored = true,
         };
-        const auto report = apply_control_map_keyboard_bypass(fixture.plan, target, backend);
+        const auto report = apply_control_map_keyboard_bypass(fixture.plan,
+            target,
+            backend,
+            GameRuntime::ae_1_11_240);
         CHECK(report.status == PatchTransactionStatus::write_failed_partial);
         CHECK(report.byte_state == PatchByteState::mixed);
         CHECK(fixture.image[0x166F670U] == std::byte{patched_jne_opcode});
@@ -164,7 +179,10 @@ TEST_CASE("fallout4.keyboard_bypass.revalidates_live_code", "[unit][fallout4][ke
 
     SECTION("adjacent signature modification aborts before writes") {
         fixture.image[0x1670B33U + 1U] = std::byte{0x18U};
-        const auto report = apply_control_map_keyboard_bypass(fixture.plan, target, backend);
+        const auto report = apply_control_map_keyboard_bypass(fixture.plan,
+            target,
+            backend,
+            GameRuntime::ae_1_11_240);
         CHECK(report.status == PatchTransactionStatus::verification_failed);
         CHECK(report.byte_state == PatchByteState::original);
         CHECK(backend.write_calls == 0U);
@@ -172,7 +190,10 @@ TEST_CASE("fallout4.keyboard_bypass.revalidates_live_code", "[unit][fallout4][ke
 
     SECTION("external patch opcode modification aborts before writes") {
         fixture.image[0x1670B33U] = std::byte{0xEBU};
-        const auto report = apply_control_map_keyboard_bypass(fixture.plan, target, backend);
+        const auto report = apply_control_map_keyboard_bypass(fixture.plan,
+            target,
+            backend,
+            GameRuntime::ae_1_11_240);
         CHECK(report.status == PatchTransactionStatus::verification_failed);
         CHECK(report.byte_state == PatchByteState::unknown);
         CHECK(backend.write_calls == 0U);
@@ -186,12 +207,14 @@ TEST_CASE("fallout4.keyboard_bypass.revalidates_already_patched_plan",
     auto patched_image = fixture.image;
     write_signature_windows(patched_image, patched_jne_opcode);
 
-    const auto patched_plan = plan_control_map_keyboard_bypass(patched_image, fixture.sections);
+    const auto patched_plan =
+        plan_control_map_keyboard_bypass(patched_image, fixture.sections, GameRuntime::ae_1_11_240);
     REQUIRE(patched_plan.status == ControlMapPlanStatus::already_patched);
 
     // Live memory still holds original 0x77 while patched_plan expects 0x75.
     TestScriptedBackend backend{.memory = &fixture.image, .base_address = target.image_base};
-    const auto report = apply_control_map_keyboard_bypass(patched_plan, target, backend);
+    const auto report =
+        apply_control_map_keyboard_bypass(patched_plan, target, backend, GameRuntime::ae_1_11_240);
     CHECK(report.status == PatchTransactionStatus::verification_failed);
     CHECK(report.byte_state == PatchByteState::original);
     CHECK(backend.write_calls == 0U);
@@ -211,8 +234,10 @@ TEST_CASE("fallout4.keyboard_bypass.rejects_invalid_patch_plan",
             .image_size = fixture.image.size(),
             .sections = writable_sections,
         };
-        const auto report =
-            apply_control_map_keyboard_bypass(fixture.plan, writable_target, backend);
+        const auto report = apply_control_map_keyboard_bypass(fixture.plan,
+            writable_target,
+            backend,
+            GameRuntime::ae_1_11_240);
         CHECK(report.status == PatchTransactionStatus::rejected_plan);
         CHECK(report.byte_state == PatchByteState::unknown);
     }
@@ -220,8 +245,11 @@ TEST_CASE("fallout4.keyboard_bypass.rejects_invalid_patch_plan",
     SECTION("rejects duplicate patch RVAs") {
         auto duplicate_plan = fixture.plan;
         duplicate_plan.patch_rvas[1] = duplicate_plan.patch_rvas[0];
-        CHECK(apply_control_map_keyboard_bypass(duplicate_plan, target, backend).status ==
-              PatchTransactionStatus::rejected_plan);
+        CHECK(apply_control_map_keyboard_bypass(duplicate_plan,
+                  target,
+                  backend,
+                  GameRuntime::ae_1_11_240)
+                  .status == PatchTransactionStatus::rejected_plan);
     }
 
     SECTION("rejects overflowing image base") {
@@ -230,10 +258,50 @@ TEST_CASE("fallout4.keyboard_bypass.rejects_invalid_patch_plan",
             .image_size = fixture.image.size(),
             .sections = fixture.sections,
         };
-        CHECK(apply_control_map_keyboard_bypass(fixture.plan, overflow_target, backend).status ==
-              PatchTransactionStatus::rejected_plan);
+        CHECK(apply_control_map_keyboard_bypass(fixture.plan,
+                  overflow_target,
+                  backend,
+                  GameRuntime::ae_1_11_240)
+                  .status == PatchTransactionStatus::rejected_plan);
     }
 
     CHECK(backend.read_calls == 0U);
     CHECK(backend.write_calls == 0U);
+}
+
+TEST_CASE("fallout4.keyboard_bypass.applies_and_rolls_back_og_single_gate",
+    "[unit][fallout4][keyboard_bypass]") {
+    constexpr std::uint32_t og_image_size = 0x1B30000U;
+    std::vector<std::byte> image(og_image_size, std::byte{0xCCU});
+    const auto og_signatures = control_map_gate_signatures(GameRuntime::og_1_10_163);
+    std::ranges::transform(og_signatures[0].expected_window,
+        image.begin() + static_cast<std::ptrdiff_t>(og_signatures[0].window_rva),
+        [](std::uint8_t value) noexcept { return std::byte{value}; });
+    const std::array sections{
+        ImageSectionRange{
+            .rva = text_section_rva,
+            .size = og_image_size - text_section_rva,
+            .characteristics = image_section_execute | image_section_read,
+        },
+    };
+    const auto plan = plan_control_map_keyboard_bypass(image, sections, og_signatures);
+    REQUIRE(plan.status == ControlMapPlanStatus::ready_to_patch);
+
+    const auto image_base = reinterpret_cast<std::uintptr_t>(image.data());
+    const ControlMapPatchTarget target{
+        .image_base = image_base,
+        .image_size = image.size(),
+        .sections = sections,
+    };
+
+    TestScriptedBackend backend{.memory = &image, .base_address = image_base};
+    backend.scripted_results[0] = BytePatchResult{
+        .written = true,
+        .cache_flushed = false,
+        .protection_restored = true,
+    };
+    const auto failed = apply_control_map_keyboard_bypass(plan, target, backend, og_signatures);
+    CHECK(failed.status == PatchTransactionStatus::write_failed_rolled_back);
+    CHECK(failed.byte_state == PatchByteState::original);
+    CHECK(image[0x1B29B2CU] == std::byte{original_ja_opcode});
 }

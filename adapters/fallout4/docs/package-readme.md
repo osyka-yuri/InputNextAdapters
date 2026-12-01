@@ -6,10 +6,10 @@ Adaptive triggers, vibration and lightbar feedback for Fallout 4 through InputNe
 
 1. Close Fallout 4 and back up existing files before replacing them.
 2. Copy all six files from the x64 InputNext runtime package's `bin/` beside `Fallout4.exe`.
-3. Install F4SE 0.7.9 and Address Library `version-1-11-240-0.bin` for Fallout 4 1.11.240.0.
+3. Install a matching F4SE archive next to `Fallout4.exe` and Address Library database under `Data/F4SE/Plugins/`: F4SE 0.7.9+ (`0.7.x` contract; tested on `0.7.9`) with `version-1-11-240-0.bin` for Fallout 4 1.11.240.0, or F4SE 0.6.22+ (`0.6.x` contract; ABI-probed on `0.6.22`/`0.6.23`, live-tested on `0.6.23`) with `version-1-10-163-0.bin` for Fallout 4 1.10.163.0.
 4. Merge this package's `Data/` folder into Fallout 4's `Data/`, or install it with a mod manager. Launch through F4SE.
 
-The Microsoft Visual C++ x64 Redistributable is required. Other game versions, VR and hot unloading are unsupported. Use USB for DualSense and DualSense Edge feedback. HD haptics require the controller's audio device to be available; Bluetooth supports input only.
+The Microsoft Visual C++ x64 Redistributable is required. Next-Gen (1.10.980/1.10.984), other game versions, VR and hot unloading are unsupported. Use USB for DualSense and DualSense Edge feedback. HD haptics require the controller's audio device to be available; Bluetooth supports input only.
 
 ## Settings and removal
 

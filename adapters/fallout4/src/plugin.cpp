@@ -2,8 +2,8 @@
 #include "native/dispatch.hpp"
 #include "native/keyboard_bypass.hpp"
 #include "native/owner.hpp"
+#include "native/runtime_profile.hpp"
 #include "native/ui_capture.hpp"
-#include "native/ui_capture_abi.hpp"
 
 #include "fallout4_adapter/config.hpp"
 #include <fallout4_adapter/audio_haptics.hpp>
@@ -11,7 +11,6 @@
 
 #include <F4SE/API.h>
 #include <F4SE/Interfaces.h>
-#include <REL/Version.h>
 #include <REX/LOG.h>
 
 #include <Windows.h>
@@ -31,10 +30,9 @@
 #include <tuple>
 #include <vector>
 
+extern "C" const F4SE::PluginVersionData F4SEPlugin_Version;
+
 namespace {
-[[nodiscard]] bool supported_runtime(REL::Version version) noexcept {
-    return version == REL::Version{1, 11, 240, 0};
-}
 
 [[nodiscard]] std::optional<std::filesystem::path> executable_folder() noexcept {
     try {
@@ -68,11 +66,44 @@ namespace {
 }
 } // namespace
 
+F4SE_PLUGIN_QUERY(const F4SE::QueryInterface* f4se, F4SE::PluginInfo* info) {
+    try {
+        if (!info) {
+            return false;
+        }
+        info->infoVersion = F4SE::PluginInfo::kVersion;
+        info->name = F4SEPlugin_Version.pluginName;
+        info->version = F4SEPlugin_Version.pluginVersion;
+
+        if (!f4se || f4se->IsEditor()) {
+            return false;
+        }
+
+        const auto runtime =
+            fallout4_adapter::native::to_runtime_version_tuple(f4se->RuntimeVersion());
+        const auto f4se_version =
+            fallout4_adapter::native::to_runtime_version_tuple(f4se->F4SEVersion());
+        return fallout4_adapter::native::supported_preinit_runtime(
+            fallout4_adapter::native::HostVersionPair{
+                .runtime = runtime,
+                .f4se = f4se_version,
+            });
+    } catch (...) {
+        return false;
+    }
+}
+
 F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* interfaces) {
     try {
-        if (!interfaces || interfaces->IsEditor() ||
-            !supported_runtime(interfaces->RuntimeVersion()) ||
-            interfaces->F4SEVersion() != REL::Version{0, 7, 9, 0}) {
+        if (!interfaces || interfaces->IsEditor()) {
+            return false;
+        }
+
+        const auto runtime = fallout4_adapter::native::classify_game_runtime(
+            fallout4_adapter::native::to_runtime_version_tuple(interfaces->RuntimeVersion()));
+        const auto f4se_version =
+            fallout4_adapter::native::to_runtime_version_tuple(interfaces->F4SEVersion());
+        if (!runtime || !fallout4_adapter::native::supported_f4se_version(*runtime, f4se_version)) {
             return false;
         }
 
@@ -86,12 +117,18 @@ F4SE_PLUGIN_LOAD(const F4SE::LoadInterface* interfaces) {
         const auto* messaging = F4SE::GetMessagingInterface();
         const auto* trampoline = F4SE::GetTrampolineInterface();
         if (!messaging || !trampoline ||
-            !fallout4_adapter::native::supported_ui_capture_host(interfaces->RuntimeVersion(),
+            !fallout4_adapter::native::supported_f4se_host(interfaces->RuntimeVersion(),
                 F4SE::GetF4SEVersion(),
                 messaging->Version(),
                 trampoline->Version())) {
-            REX::ERROR("The Fallout 4 plugin requires F4SE 0.7.9 with the pinned messaging and "
-                       "trampoline interfaces; startup rejected.");
+            REX::ERROR("The Fallout 4 plugin requires F4SE 0.6.22+ (runtime 1.10.163.0) or F4SE "
+                       "0.7.9+ (runtime 1.11.240.0) with messaging v1 and trampoline v1; startup "
+                       "rejected.");
+            return false;
+        }
+
+        if (!fallout4_adapter::native::latch_active_game_runtime(*runtime)) {
+            REX::ERROR("Fallout 4 runtime selection could not be bound cleanly; startup rejected.");
             return false;
         }
 

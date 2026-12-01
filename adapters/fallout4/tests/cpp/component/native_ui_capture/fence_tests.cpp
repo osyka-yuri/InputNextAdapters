@@ -1,6 +1,6 @@
 #include "native/observation.hpp"
+#include "native/runtime_profile.hpp"
 #include "native/ui_capture.hpp"
-#include "native/ui_capture_abi.hpp"
 #include "support.hpp"
 #include "ui_capture_test.hpp"
 
@@ -408,16 +408,46 @@ TEST_CASE("fallout4.native_ui_capture.ui_mapping_selection",
 TEST_CASE("fallout4.native_ui_capture.ui_host_admission",
     "[component][fallout4][native_ui_capture]") {
     ScopedCaptureState const capture_state;
-    check(supported_ui_capture_host(REL::Version{1, 11, 240, 0}, REL::Version{0, 7, 9, 0}, 1, 1),
-        "production host-admission predicate accepts only the pinned runtime and F4SE interfaces");
-    check(!supported_ui_capture_host(REL::Version{1, 11, 221, 0}, REL::Version{0, 7, 9, 0}, 1, 1),
+    check(supported_f4se_host(REL::Version{1, 11, 240, 0}, REL::Version{0, 7, 9, 0}, 1, 1),
+        "host admission accepts AE 1.11.240.0 with F4SE 0.7.9");
+    check(supported_f4se_host(REL::Version{1, 11, 240, 0}, REL::Version{0, 7, 10, 0}, 1, 1),
+        "host admission accepts AE 1.11.240.0 within the 0.7.x contract");
+    check(supported_f4se_host(REL::Version{1, 10, 163, 0}, REL::Version{0, 6, 22, 0}, 1, 1),
+        "host admission accepts OG 1.10.163.0 with F4SE 0.6.22");
+    check(supported_f4se_host(REL::Version{1, 10, 163, 0}, REL::Version{0, 6, 23, 0}, 1, 1),
+        "host admission accepts OG 1.10.163.0 with F4SE 0.6.23");
+    check(!supported_f4se_host(REL::Version{1, 11, 221, 0}, REL::Version{0, 7, 9, 0}, 1, 1),
         "wrong runtime is rejected");
-    check(!supported_ui_capture_host(REL::Version{1, 11, 240, 0}, REL::Version{0, 7, 8, 0}, 1, 1),
-        "wrong F4SE version is rejected");
-    check(!supported_ui_capture_host(REL::Version{1, 11, 240, 0}, REL::Version{0, 7, 9, 0}, 2, 1),
+    check(!supported_f4se_host(REL::Version{1, 10, 980, 0}, REL::Version{0, 7, 2, 0}, 1, 1),
+        "unsupported NG 1.10.980.0 runtime is rejected");
+    check(!supported_f4se_host(REL::Version{1, 10, 984, 0}, REL::Version{0, 7, 9, 0}, 1, 1),
+        "unsupported NG 1.10.984.0 runtime is rejected");
+    check(!supported_f4se_host(REL::Version{1, 10, 163, 0}, REL::Version{0, 6, 21, 0}, 1, 1),
+        "pre-0.6.22 F4SE lacking GetPluginInfo/TrampolineInterface is rejected on OG");
+    check(!supported_f4se_host(REL::Version{1, 10, 163, 0}, REL::Version{0, 7, 0, 0}, 1, 1),
+        "0.7.x F4SE generation is rejected on OG 1.10.163.0");
+    check(!supported_f4se_host(REL::Version{1, 11, 240, 0}, REL::Version{0, 7, 8, 0}, 1, 1),
+        "pre-0.7.9 F4SE is rejected on AE");
+    check(!supported_f4se_host(REL::Version{1, 11, 240, 0}, REL::Version{0, 8, 0, 0}, 1, 1),
+        "0.8.x F4SE generation outside contract is rejected on AE");
+    check(!supported_f4se_host(REL::Version{1, 11, 240, 0}, REL::Version{0, 7, 9, 0}, 2, 1),
         "wrong messaging interface is rejected");
-    check(!supported_ui_capture_host(REL::Version{1, 11, 240, 0}, REL::Version{0, 7, 9, 0}, 1, 2),
+    check(!supported_f4se_host(REL::Version{1, 11, 240, 0}, REL::Version{0, 7, 9, 0}, 1, 2),
         "wrong trampoline interface is rejected");
+
+    const auto* const og_layout = ui_runtime_layout(GameRuntime::og_1_10_163);
+    REQUIRE(og_layout != nullptr);
+    constexpr std::uintptr_t og_image = 0x140000000ULL;
+    const UiStaticFields og_fields{
+        .manager_slot = og_image + og_layout->static_storage_rva,
+        .state = 0,
+        .shutdown = 0,
+        .running = 1,
+    };
+    check(ui_static_fields_eligible(og_image, og_fields, og_layout->static_storage_rva),
+        "OG UI static fields eligibility accepts OG manager storage RVA");
+    check(!ui_static_fields_eligible(og_image, og_fields, ae_ui_runtime_layout.static_storage_rva),
+        "OG manager storage RVA is rejected when checked against AE storage RVA");
 }
 
 namespace {

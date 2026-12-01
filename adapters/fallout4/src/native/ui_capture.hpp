@@ -1,6 +1,7 @@
 #pragma once
 
 #include "native/observation.hpp"
+#include "native/runtime_profile.hpp"
 
 #include <RE/B/BSSpinLock.h>
 #include <RE/C/ControlMap.h>
@@ -73,25 +74,79 @@ struct UiStaticOffsets {
     std::uintptr_t running{};
 };
 
-inline constexpr std::uintptr_t ui_static_slot_rva = 0x32A12F0;
-inline constexpr std::uintptr_t ui_static_storage_rva = 0x32A1320;
 inline constexpr std::size_t ui_static_storage_size = 0x70;
-inline constexpr std::uintptr_t ui_state_rva = 0x32A1388;
-inline constexpr std::uintptr_t ui_shutdown_rva = 0x32A138C;
-inline constexpr std::uintptr_t ui_running_rva = 0x32A138E;
-inline constexpr std::uintptr_t menu_stack_lock_rva = 0x3DBD368;
-inline constexpr std::uintptr_t context_stack_lock_rva = 0x339FB98;
+inline constexpr std::uintptr_t ui_static_state_offset = 0x68U;
+inline constexpr std::uintptr_t ui_static_shutdown_offset = 0x6CU;
+inline constexpr std::uintptr_t ui_static_running_offset = 0x6EU;
 
-// Static manager instance layout invariants and containment within storage range.
-static_assert(ui_static_storage_rva + 0x68 == ui_state_rva);
-static_assert(ui_static_storage_rva + 0x6C == ui_shutdown_rva);
-static_assert(ui_static_storage_rva + 0x6E == ui_running_rva);
-static_assert(
-    ui_state_rva + sizeof(std::uint32_t) <= ui_static_storage_rva + ui_static_storage_size);
-static_assert(
-    ui_shutdown_rva + sizeof(std::uint8_t) <= ui_static_storage_rva + ui_static_storage_size);
-static_assert(
-    ui_running_rva + sizeof(std::uint8_t) <= ui_static_storage_rva + ui_static_storage_size);
+struct UiRuntimeLayout {
+    UiStaticOffsets static_offsets{};
+    std::uintptr_t static_storage_rva{};
+    std::uintptr_t menu_stack_lock_rva{};
+    std::uintptr_t context_stack_lock_rva{};
+};
+
+struct UiRuntimeLayoutSeed {
+    std::uintptr_t manager_slot_rva{};
+    std::uintptr_t static_storage_rva{};
+    std::uintptr_t menu_stack_lock_rva{};
+    std::uintptr_t context_stack_lock_rva{};
+};
+
+[[nodiscard]] consteval UiRuntimeLayout make_ui_runtime_layout(UiRuntimeLayoutSeed seed) noexcept {
+    return UiRuntimeLayout{
+        .static_offsets =
+            UiStaticOffsets{
+                .manager_slot = seed.manager_slot_rva,
+                .state = seed.static_storage_rva + ui_static_state_offset,
+                .shutdown = seed.static_storage_rva + ui_static_shutdown_offset,
+                .running = seed.static_storage_rva + ui_static_running_offset,
+            },
+        .static_storage_rva = seed.static_storage_rva,
+        .menu_stack_lock_rva = seed.menu_stack_lock_rva,
+        .context_stack_lock_rva = seed.context_stack_lock_rva,
+    };
+}
+
+inline constexpr UiRuntimeLayout ae_ui_runtime_layout = make_ui_runtime_layout({
+    .manager_slot_rva = 0x32A12F0U,
+    .static_storage_rva = 0x32A1320U,
+    .menu_stack_lock_rva = 0x3DBD368U,
+    .context_stack_lock_rva = 0x339FB98U,
+});
+
+inline constexpr UiRuntimeLayout og_ui_runtime_layout = make_ui_runtime_layout({
+    .manager_slot_rva = 0x5A6BD88U,
+    .static_storage_rva = 0x5A6BDC0U,
+    .menu_stack_lock_rva = 0x65774B0U,
+    .context_stack_lock_rva = 0x5B5BE70U,
+});
+
+[[nodiscard]] constexpr const UiRuntimeLayout* ui_runtime_layout(GameRuntime runtime) noexcept {
+    switch (runtime) {
+    case GameRuntime::og_1_10_163:
+        return &og_ui_runtime_layout;
+    case GameRuntime::ae_1_11_240:
+        return &ae_ui_runtime_layout;
+    }
+    return nullptr;
+}
+
+[[nodiscard]] consteval bool valid_ui_runtime_layout(const UiRuntimeLayout& layout) noexcept {
+    return layout.static_storage_rva + ui_static_state_offset == layout.static_offsets.state &&
+           layout.static_storage_rva + ui_static_shutdown_offset ==
+               layout.static_offsets.shutdown &&
+           layout.static_storage_rva + ui_static_running_offset == layout.static_offsets.running &&
+           layout.static_offsets.state + sizeof(std::uint32_t) <=
+               layout.static_storage_rva + ui_static_storage_size &&
+           layout.static_offsets.shutdown + sizeof(std::uint8_t) <=
+               layout.static_storage_rva + ui_static_storage_size &&
+           layout.static_offsets.running + sizeof(std::uint8_t) <=
+               layout.static_storage_rva + ui_static_storage_size;
+}
+
+static_assert(valid_ui_runtime_layout(ae_ui_runtime_layout));
+static_assert(valid_ui_runtime_layout(og_ui_runtime_layout));
 
 struct UiStaticFields {
     std::uintptr_t manager_slot{};
@@ -197,11 +252,13 @@ void release_read_count(volatile std::uint32_t* count,
     UiStaticOffsets offsets,
     UiStaticFields& fields) noexcept;
 [[nodiscard]] bool ui_static_fields_eligible(std::uintptr_t image,
-    const UiStaticFields& fields) noexcept;
+    const UiStaticFields& fields,
+    std::uintptr_t static_storage_rva) noexcept;
 [[nodiscard]] bool capture_eligible(std::uintptr_t image,
     const UiStaticFields& fields,
     std::uint64_t expected_generation,
     std::uint64_t current_generation,
     std::uint64_t in_flight,
-    bool closed) noexcept;
+    bool closed,
+    std::uintptr_t static_storage_rva) noexcept;
 } // namespace fallout4_adapter::native

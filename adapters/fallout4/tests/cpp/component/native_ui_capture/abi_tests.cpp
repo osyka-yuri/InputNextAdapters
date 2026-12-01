@@ -24,9 +24,9 @@ TEST_CASE("fallout4.native_ui_capture.ui_shim_layout_encoding",
     constexpr std::size_t entry_offset = 128;
     constexpr std::size_t continuation_offset = 256;
 
-    ScopedExecutablePage const executable_page{page_size};
+    ScopedExecutablePage const executable_page{page_size, PAGE_EXECUTE_READWRITE};
     ScopedCaptureState const capture_state;
-    auto* page = executable_page.get();
+    auto* page = executable_page.data();
     check(page != nullptr, "host fixture allocates a private executable page");
     if (!page) {
         return;
@@ -116,9 +116,9 @@ TEST_CASE("fallout4.native_ui_capture.ui_executable_bridge_forwarding",
     constexpr std::uint64_t no_op_seed = 0x3A8FC7D10E5B2469ULL;
     constexpr std::uint64_t zero_marker = 0x94D36C2A7B1E805FULL;
     constexpr std::uint64_t mismatch_marker = 0xB62E491D83A7C50FULL;
-    ScopedExecutablePage const executable_page{page_size};
+    ScopedExecutablePage const executable_page{page_size, PAGE_EXECUTE_READWRITE};
     ScopedCaptureState const capture_state;
-    auto* page = executable_page.get();
+    auto* page = executable_page.data();
     check(page != nullptr, "host fixture allocates a private executable page");
     if (page == nullptr) {
         return;

@@ -4,7 +4,6 @@
 #include "native/dispatch.hpp"
 #include "native/dispatch_pipeline.hpp"
 
-#include <cstddef>
 #include <cstdint>
 #include <string_view>
 
@@ -48,22 +47,6 @@ public:
 
 private:
     static void reset() noexcept;
-};
-
-class ScopedVirtualAllocation final {
-public:
-    ScopedVirtualAllocation(std::size_t size, unsigned long protection) noexcept;
-    ~ScopedVirtualAllocation() noexcept;
-
-    ScopedVirtualAllocation(const ScopedVirtualAllocation&) = delete;
-    ScopedVirtualAllocation& operator=(const ScopedVirtualAllocation&) = delete;
-    ScopedVirtualAllocation(ScopedVirtualAllocation&&) = delete;
-    ScopedVirtualAllocation& operator=(ScopedVirtualAllocation&&) = delete;
-
-    [[nodiscard]] std::byte* get() const noexcept { return allocation_; }
-
-private:
-    std::byte* allocation_{};
 };
 
 } // namespace fallout4_adapter::tests::dispatch

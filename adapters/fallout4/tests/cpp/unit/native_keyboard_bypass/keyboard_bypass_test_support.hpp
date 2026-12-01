@@ -21,8 +21,8 @@ using inputnext::adapters::native::ImageSectionRange;
 inline constexpr std::uint32_t text_section_rva = 0x1000U;
 inline constexpr std::uint32_t synthetic_image_size = 0x1680000U;
 
-using TestScriptedBackend =
-    inputnext::adapters::native::testing::ScriptedBytePatchBackend<required_gate_count>;
+using TestScriptedBackend = inputnext::adapters::native::testing::ScriptedBytePatchBackend<
+    ae_keyboard_gate_signatures.size()>;
 
 static_assert(inputnext::adapters::native::BytePatchBackend<TestScriptedBackend>);
 
@@ -38,7 +38,7 @@ inline std::array<ImageSectionRange, 1> executable_sections(
 }
 
 inline void write_signature_windows(std::vector<std::byte>& image, std::uint8_t gate_byte) {
-    for (const auto& signature : keyboard_gate_signatures) {
+    for (const auto& signature : ae_keyboard_gate_signatures) {
         std::ranges::transform(signature.expected_window,
             image.begin() + static_cast<std::ptrdiff_t>(signature.window_rva),
             [](std::uint8_t value) noexcept { return std::byte{value}; });

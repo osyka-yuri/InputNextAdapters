@@ -29,6 +29,8 @@
 #include <catch2/catch_test_macros.hpp>
 #undef FAIL
 
+#include "common/tests/native/virtual_allocation.hpp"
+
 namespace fallout4_adapter::tests::ui_capture {
 using namespace fallout4_adapter::native;
 
@@ -346,28 +348,7 @@ struct OwnerPhaseProbe {
     void release_gate() noexcept { ++releases; }
 };
 
-class ScopedExecutablePage {
-public:
-    explicit ScopedExecutablePage(std::size_t size) noexcept
-        : page_(static_cast<std::byte*>(
-              VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE))) {}
-
-    ScopedExecutablePage(const ScopedExecutablePage&) = delete;
-    ScopedExecutablePage& operator=(const ScopedExecutablePage&) = delete;
-    ScopedExecutablePage(ScopedExecutablePage&&) = delete;
-    ScopedExecutablePage& operator=(ScopedExecutablePage&&) = delete;
-
-    ~ScopedExecutablePage() noexcept {
-        if (page_) {
-            static_cast<void>(VirtualFree(page_, 0, MEM_RELEASE));
-        }
-    }
-
-    [[nodiscard]] std::byte* get() const noexcept { return page_; }
-
-private:
-    std::byte* page_{};
-};
+using ScopedExecutablePage = inputnext::adapters::native::testing::ScopedVirtualAllocation;
 
 class ScopedThread {
 public:

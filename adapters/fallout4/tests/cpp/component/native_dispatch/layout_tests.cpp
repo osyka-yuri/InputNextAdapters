@@ -2,6 +2,7 @@
 #include "native/animation_subscription.hpp"
 #include "native/bindings.hpp"
 #include "native/dispatch.hpp"
+#include "native/runtime_profile.hpp"
 #include "native/ui_capture.hpp"
 #include "native/ui_capture_abi.hpp"
 #include "support.hpp"
@@ -13,6 +14,8 @@
 #include <catch2/catch_test_macros.hpp>
 #undef FAIL
 
+#include "common/tests/native/virtual_allocation.hpp"
+
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -21,6 +24,7 @@
 
 namespace fallout4_adapter::tests::dispatch {
 using namespace fallout4_adapter::native;
+using inputnext::adapters::native::testing::ScopedVirtualAllocation;
 
 TEST_CASE("fallout4.native_dispatch.canonical_guards_rel32_boundaries",
     "[component][fallout4][native_dispatch]") {
@@ -28,15 +32,22 @@ TEST_CASE("fallout4.native_dispatch.canonical_guards_rel32_boundaries",
     constexpr std::uintptr_t image = 0x140000000ULL;
     std::array<std::byte, native_dispatch_helper_guard.size()> helper{};
     std::array<std::byte, native_dispatch_remap_guard.size()> remap{};
-    std::array<std::byte, native_dispatch_main_arguments.size()> arguments{};
-    std::array<std::byte, native_dispatch_main_original_call.size()> call{};
+    std::array<std::byte, ae_native_dispatch_profile.main_arguments.size()> arguments{};
+    std::array<std::byte, ae_native_dispatch_profile.main_original_call.size()> call{};
     std::memcpy(helper.data(), native_dispatch_helper_guard.data(), helper.size());
     std::memcpy(remap.data(), native_dispatch_remap_guard.data(), remap.size());
-    std::memcpy(arguments.data(), native_dispatch_main_arguments.data(), arguments.size());
-    std::memcpy(call.data(), native_dispatch_main_original_call.data(), call.size());
-    const auto call_address = image + native_dispatch_main_call_rva;
-    check(
-        native_dispatch_original_guards_match(helper, remap, arguments, call, call_address, image),
+    std::memcpy(arguments.data(),
+        ae_native_dispatch_profile.main_arguments.data(),
+        arguments.size());
+    std::memcpy(call.data(), ae_native_dispatch_profile.main_original_call.data(), call.size());
+    const auto call_address = image + ae_native_dispatch_profile.main_call_rva;
+    check(native_dispatch_original_guards_match(helper,
+              remap,
+              arguments,
+              call,
+              call_address,
+              image,
+              ae_native_dispatch_profile),
         "canonical production predicate accepts every exact helper, public remap and Main guard");
 
     auto changed_helper = helper;
@@ -46,7 +57,8 @@ TEST_CASE("fallout4.native_dispatch.canonical_guards_rel32_boundaries",
               arguments,
               call,
               call_address,
-              image),
+              image,
+              ae_native_dispatch_profile),
         "canonical production guard predicate rejects a changed helper branch condition");
     auto changed_remap = remap;
     changed_remap[12] ^= std::byte{1};
@@ -55,7 +67,8 @@ TEST_CASE("fallout4.native_dispatch.canonical_guards_rel32_boundaries",
               arguments,
               call,
               call_address,
-              image),
+              image,
+              ae_native_dispatch_profile),
         "canonical production guard predicate rejects a changed public prologue");
     auto changed_arguments = arguments;
     changed_arguments[5] ^= std::byte{1};
@@ -64,7 +77,8 @@ TEST_CASE("fallout4.native_dispatch.canonical_guards_rel32_boundaries",
               changed_arguments,
               call,
               call_address,
-              image),
+              image,
+              ae_native_dispatch_profile),
         "canonical production guard predicate rejects changed Main argument setup");
     auto changed_call = call;
     changed_call[1] ^= std::byte{1};
@@ -73,14 +87,16 @@ TEST_CASE("fallout4.native_dispatch.canonical_guards_rel32_boundaries",
               arguments,
               changed_call,
               call_address,
-              image),
+              image,
+              ae_native_dispatch_profile),
         "canonical production guard predicate rejects a nonmatching original Main call");
     check(!native_dispatch_original_guards_match(helper,
               remap,
               arguments,
               call,
               call_address,
-              UINTPTR_MAX),
+              UINTPTR_MAX,
+              ae_native_dispatch_profile),
         "canonical production guard predicate rejects image-relative target overflow");
 
     constexpr std::uintptr_t instruction = 0x180000000ULL;
@@ -113,7 +129,7 @@ TEST_CASE("fallout4.native_dispatch.fixed_pool_layout_emitted_targets",
     ScopedDispatchState const dispatch_state;
     constexpr std::size_t page_size = 4096;
     ScopedVirtualAllocation const page_region{page_size, PAGE_EXECUTE_READWRITE};
-    auto* page = page_region.get();
+    auto* page = page_region.data();
     check(page != nullptr, "host fixture allocates an executable page for the emitted fixed pool");
     if (!page) {
         return;
@@ -179,21 +195,73 @@ TEST_CASE("fallout4.native_dispatch.fixed_pool_layout_emitted_targets",
 TEST_CASE("fallout4.native_dispatch.rva_consistency_and_invariants",
     "[component][fallout4][native_dispatch]") {
     // Cross-module RVA alignment
-    static_assert(native_dispatch_manager_slot_rva == ui_static_slot_rva);
-    static_assert(context_stack_lock_rva == input_context_stack_lock_rva);
+    static_assert(ae_native_dispatch_profile.manager_slot_rva ==
+                  ae_ui_runtime_layout.static_offsets.manager_slot);
+    static_assert(og_native_dispatch_profile.manager_slot_rva ==
+                  og_ui_runtime_layout.static_offsets.manager_slot);
 
-    CHECK(native_dispatch_manager_slot_rva == 0x32A12F0);
-    CHECK(ui_static_storage_rva == 0x32A1320);
-    CHECK(ui_static_storage_size == 0x70);
-    CHECK(ui_state_rva == 0x32A1388);
-    CHECK(ui_shutdown_rva == 0x32A138C);
-    CHECK(ui_running_rva == 0x32A138E);
-    CHECK(menu_stack_lock_rva == 0x3DBD368);
-    CHECK(context_stack_lock_rva == 0x339FB98);
-    CHECK(register_rva == 0x476000);
-    CHECK(graph_reference_acquire_rva == 0x528E47);
-    CHECK(graph_reference_release_rva == 0x528E53);
-    CHECK(animation_source_rva == 0x5292BA);
+    CHECK(ae_native_dispatch_profile.manager_slot_rva == 0x32A12F0U);
+    CHECK(ae_ui_runtime_layout.static_storage_rva == 0x32A1320U);
+    CHECK(ui_static_storage_size == 0x70U);
+    CHECK(ae_ui_runtime_layout.static_offsets.state == 0x32A1388U);
+    CHECK(ae_ui_runtime_layout.static_offsets.shutdown == 0x32A138CU);
+    CHECK(ae_ui_runtime_layout.static_offsets.running == 0x32A138EU);
+    CHECK(ae_ui_runtime_layout.menu_stack_lock_rva == 0x3DBD368U);
+    CHECK(ae_ui_runtime_layout.context_stack_lock_rva == 0x339FB98U);
+    CHECK(register_weapon_fired_rva(GameRuntime::ae_1_11_240) == 0x476000U);
+    const auto* const ae_anim = animation_runtime_layout(GameRuntime::ae_1_11_240);
+    REQUIRE(ae_anim != nullptr);
+    CHECK(ae_anim->acquire_rva == 0x528E47U);
+    CHECK(ae_anim->release_rva == 0x528E53U);
+    CHECK(ae_anim->source_rva == 0x5292BAU);
+
+    const auto* const og_dispatch = native_dispatch_profile(GameRuntime::og_1_10_163);
+    REQUIRE(og_dispatch != nullptr);
+    CHECK(og_dispatch->helper_rva == 0xCBCEA0U);
+    CHECK(og_dispatch->manager_slot_rva == 0x5A6BD88U);
+    CHECK(og_dispatch->main_call_rva == 0xD36D6EU);
+    CHECK(og_dispatch->main_message_loop_rva == 0xD38B40U);
+    CHECK(og_dispatch->remap_button_rva == 0x1B27D50U);
+    CHECK(og_ui_runtime_layout.static_storage_rva == 0x5A6BDC0U);
+    CHECK(og_ui_runtime_layout.static_offsets.state == 0x5A6BE28U);
+    CHECK(og_ui_runtime_layout.static_offsets.shutdown == 0x5A6BE2CU);
+    CHECK(og_ui_runtime_layout.static_offsets.running == 0x5A6BE2EU);
+    CHECK(og_ui_runtime_layout.menu_stack_lock_rva == 0x65774B0U);
+    CHECK(og_ui_runtime_layout.context_stack_lock_rva == 0x5B5BE70U);
+    CHECK(register_weapon_fired_rva(GameRuntime::og_1_10_163) == 0x34A970U);
+    const auto* const og_anim = animation_runtime_layout(GameRuntime::og_1_10_163);
+    REQUIRE(og_anim != nullptr);
+    CHECK(og_anim->acquire_rva == 0x431163U);
+    CHECK(og_anim->release_rva == 0x43116FU);
+    CHECK(og_anim->source_rva == 0x432238U);
+
+    constexpr auto unknown_runtime = static_cast<GameRuntime>(99U);
+    CHECK(ui_runtime_layout(unknown_runtime) == nullptr);
+    CHECK(native_dispatch_profile(unknown_runtime) == nullptr);
+    CHECK(animation_runtime_layout(unknown_runtime) == nullptr);
+    CHECK(!register_weapon_fired_rva(unknown_runtime).has_value());
+
+    constexpr std::uintptr_t image = 0x140000000ULL;
+    const auto helper = std::as_bytes(std::span{native_dispatch_helper_guard});
+    const auto remap = std::as_bytes(std::span{native_dispatch_remap_guard});
+    const auto og_args = std::as_bytes(std::span{og_dispatch->main_arguments});
+    const auto og_call = std::as_bytes(std::span{og_dispatch->main_original_call});
+    check(native_dispatch_original_guards_match(helper,
+              remap,
+              og_args,
+              og_call,
+              image + og_dispatch->main_call_rva,
+              image,
+              *og_dispatch),
+        "OG native dispatch guards match OG Main CALL5 target");
+    check(!native_dispatch_original_guards_match(helper,
+              remap,
+              og_args,
+              og_call,
+              image + og_dispatch->main_call_rva,
+              image,
+              ae_native_dispatch_profile),
+        "OG native dispatch bytes are rejected under AE dispatch profile");
 }
 
 } // namespace fallout4_adapter::tests::dispatch

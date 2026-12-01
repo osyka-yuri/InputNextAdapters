@@ -16,17 +16,18 @@ Adaptive triggers, vibration, and prioritized lightbar feedback for Fallout 4 th
 
 ## Requirements
 
-- 64-bit Windows and Fallout 4 **1.11.240.0**.
-- **F4SE 0.7.9** and the matching Address Library database, `version-1-11-240-0.bin`.
+- 64-bit Windows and a supported Fallout 4 release:
+  - **Fallout 4 1.11.240.0** (AE) with **F4SE 0.7.9+** (`0.7.x` contract; tested live on `0.7.9`) and `version-1-11-240-0.bin`
+  - **Fallout 4 1.10.163.0** (OG) with **F4SE 0.6.22+** (`0.6.x` contract; ABI-probed on `0.6.22`/`0.6.23`, tested live on `0.6.23`) and `version-1-10-163-0.bin`
 - The x64 InputNext runtime; see [runtime setup](../../docs/runtime-setup.md).
 - The Microsoft Visual C++ x64 Redistributable required by the plugin's build.
 
-Other executable versions and Fallout 4 VR are unsupported. DLC is optional. DualSense and DualSense Edge require USB for feedback; HD haptics also require the controller's audio device to be available.
+Next-Gen (1.10.980/1.10.984), other executable versions, and Fallout 4 VR are unsupported. DLC is optional. DualSense and DualSense Edge require USB for feedback; HD haptics also require the controller's audio device to be available.
 
 ## Installation
 
 1. Close Fallout 4 and install [x64 InputNext](../../docs/runtime-setup.md) beside `Fallout4.exe`.
-2. Install F4SE 0.7.9 and place `version-1-11-240-0.bin` under `Data/F4SE/Plugins/`.
+2. Install the matching F4SE archive next to `Fallout4.exe` and Address Library database under `Data/F4SE/Plugins/` (`version-1-11-240-0.bin` with F4SE 0.7.9+ (`0.7.x`) for 1.11.240.0, or `version-1-10-163-0.bin` with F4SE 0.6.22+ (`0.6.x`) for 1.10.163.0).
 3. Download the `InputNextAdapters-fallout4-*-windows-x64.zip` package from [Fallout 4 releases](https://github.com/osyka-yuri/InputNextAdapters/releases?q=fallout4).
 4. Merge the plugin package's `Data/` folder into Fallout 4's `Data/`, or install it with a mod manager. The DLL and INI files belong in `Data/F4SE/Plugins/`.
 5. Launch through F4SE.

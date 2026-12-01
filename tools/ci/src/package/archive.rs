@@ -615,7 +615,7 @@ fn required_exports(product: Product) -> &'static [&'static str] {
         Product::Foundation => &[],
         Product::SkyrimSe => &["SKSEPlugin_Load", "SKSEPlugin_Query", "SKSEPlugin_Version"],
         Product::SkyrimLe => &["SKSEPlugin_Load", "SKSEPlugin_Query"],
-        Product::Fallout4 => &["F4SEPlugin_Load", "F4SEPlugin_Version"],
+        Product::Fallout4 => &["F4SEPlugin_Load", "F4SEPlugin_Query", "F4SEPlugin_Version"],
         Product::Oblivion => &["OBSEPlugin_Load", "OBSEPlugin_Query"],
         Product::FalloutNewVegas => &["NVSEPlugin_Load", "NVSEPlugin_Query"],
     }

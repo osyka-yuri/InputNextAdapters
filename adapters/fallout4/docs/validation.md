@@ -32,17 +32,17 @@ Owned production targets use `/O2` and LTCG, with full optimized symbols install
 
 The build fetches pinned CommonLibF4, commonlib-shared and spdlog. See [third-party notices](../THIRD_PARTY_NOTICES)
 for revisions and terms. FetchContent source overrides can reuse Git checkouts with initialized submodules
-offline. `cmake/CommonLibF4Patches.cmake` declares an existing engine destructor without implementing it or changing the dependency pin. Corresponding source includes the dependencies and this amendment.
+offline. `cmake/CommonLibF4Patches.cmake` applies the two repository-verified source amendments (adding the virtual `~BSAnimationGraphManager() override;` declaration and aligning `BShkbAnimationGraph::GetRagdoll()` to `m_ragdoll`) without changing the dependency pin. Corresponding source includes the dependencies and these amendments.
 
 Ordinary builds check the shared submodule's Git `HEAD`. Extracted [source packages](../../../docs/packaging.md#build-an-extracted-source-package) use a verified bundle manifest instead. Release packaging rejects source overrides. To test an extracted plugin DLL, set `INPUTNEXTADAPTERS_PACKAGE_PLUGIN` to its absolute path.
 
 Staging creates DLL/settings under `Data/F4SE/Plugins/`, a root README and terms under `licenses/`.
-Install InputNext, F4SE and the matching Address Library separately. Before distribution, check the staged DLL's architecture and imports, verify SDK hashes and confirm the exact `F4SEPlugin_Load`/`F4SEPlugin_Version` exports.
+Install InputNext, F4SE and the matching Address Library separately. Before distribution, check the staged DLL's architecture and imports, verify SDK hashes and confirm the exact `F4SEPlugin_Load`/`F4SEPlugin_Query`/`F4SEPlugin_Version` exports.
 
-Native tests cover dispatch installation/forwarding, UI capture, owner startup, callback ownership, sampling
-and engine-value conversion. The package probe loads the actual DLL, passes a null F4SE interface, and
-checks that InputNext remains unloaded and the plugin can unload. Later startup failures and callback
-boundaries are covered by native owner fixtures; live F4SE initialization and hooks require game checks.
+Native tests cover dispatch installation/forwarding, UI capture, owner startup, callback ownership, sampling,
+engine-value conversion, `PeMemoryAccess`, post-prologue stealth semantic body checks (`Actor::IsSneaking` and detection), radiation factory RTTI/`RegisterSink`/page-accessibility validation (`fallout4_native_led_unit_tests`), PE32/PE32+ header validation in the shared common tests, and `REL::Offset2ID` Format V0 loading (`fallout4_address_library_v0_probe`). The package probe loads the actual DLL, validates exact exports,
+checks AE/OG query acceptance and unsupported host rejection before `F4SE::Init`, redirects `SHGetKnownFolderPath` inside the plugin IAT to an isolated temporary folder without modifying user files under `Documents`, exercises `F4SEPlugin_Load` interface rejection, guard-paged OG `0.6.22` and `0.6.23` plus AE `0.7.9` initialization logs, and verifies that InputNext remains unloaded and the plugin can unload. Later startup failures and callback
+boundaries are covered by native owner fixtures; live F4SE initialization and hooks require game checks on both AE and OG (`0.6.23` and `0.7.9` live-tested; `0.6.22` verified synthetically at the ABI/init boundary).
 
 ## Runtime package checks
 

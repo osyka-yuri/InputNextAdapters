@@ -58,48 +58,59 @@ read_bytes(std::uintptr_t image, std::uintptr_t address, std::span<std::byte> ou
            0;
 }
 
-[[nodiscard]] inline std::optional<std::uintptr_t> read_manager_slot(
-    std::uintptr_t image) noexcept {
+[[nodiscard]] inline std::optional<std::uintptr_t> read_manager_slot(std::uintptr_t image,
+    std::uintptr_t manager_slot_rva) noexcept {
     std::uintptr_t pointer{};
-    if (image > UINTPTR_MAX - native_dispatch_manager_slot_rva ||
+    if (image > UINTPTR_MAX - manager_slot_rva ||
         !read_bytes(image,
-            image + native_dispatch_manager_slot_rva,
+            image + manager_slot_rva,
             std::as_writable_bytes(std::span{&pointer, 1U}))) {
         return std::nullopt;
     }
     return pointer;
 }
 
-[[nodiscard]] inline bool site_guards_match(std::uintptr_t image) noexcept {
-    if (image == 0 || image > UINTPTR_MAX - native_dispatch_main_message_loop_rva ||
-        image > UINTPTR_MAX - native_dispatch_main_call_rva ||
-        image > UINTPTR_MAX - native_dispatch_remap_button_rva ||
-        image > UINTPTR_MAX - native_dispatch_helper_rva) {
+[[nodiscard]] inline bool site_guards_match(std::uintptr_t image,
+    const NativeDispatchProfile& profile) noexcept {
+    if (image == 0 || image > UINTPTR_MAX - profile.main_message_loop_rva ||
+        image > UINTPTR_MAX - profile.main_call_rva ||
+        image > UINTPTR_MAX - profile.remap_button_rva ||
+        image > UINTPTR_MAX - profile.helper_rva) {
         return false;
     }
-    const auto main_call = image + native_dispatch_main_call_rva;
-    if (main_call < native_dispatch_main_arguments.size()) {
+    const auto main_call = image + profile.main_call_rva;
+    if (main_call < profile.main_arguments.size()) {
         return false;
     }
     std::array<std::byte, native_dispatch_helper_guard.size()> helper{};
     std::array<std::byte, native_dispatch_remap_guard.size()> remap{};
-    std::array<std::byte, native_dispatch_main_arguments.size()> arguments{};
-    std::array<std::byte, native_dispatch_main_original_call.size()> call{};
-    return read_bytes(image, image + native_dispatch_helper_rva, helper) &&
-           read_bytes(image, image + native_dispatch_remap_button_rva, remap) &&
+    std::array<std::byte, 7U> arguments{};
+    std::array<std::byte, 5U> call{};
+    static_assert(sizeof(arguments) == sizeof(profile.main_arguments));
+    static_assert(sizeof(call) == sizeof(profile.main_original_call));
+    return read_bytes(image, image + profile.helper_rva, helper) &&
+           read_bytes(image, image + profile.remap_button_rva, remap) &&
            read_bytes(image, main_call - arguments.size(), arguments) &&
            read_bytes(image, main_call, call) &&
-           native_dispatch_original_guards_match(helper, remap, arguments, call, main_call, image);
+           native_dispatch_original_guards_match(helper,
+               remap,
+               arguments,
+               call,
+               main_call,
+               image,
+               profile);
 }
 
-[[nodiscard]] inline bool main_arguments_match(std::uintptr_t site, std::uintptr_t image) noexcept {
-    if (site < native_dispatch_main_arguments.size()) {
+[[nodiscard]] inline bool main_arguments_match(std::uintptr_t site,
+    std::uintptr_t image,
+    std::span<const std::uint8_t> expected) noexcept {
+    if (site < expected.size() || expected.size() > 7U) {
         return false;
     }
-    std::array<std::byte, native_dispatch_main_arguments.size()> arguments{};
-    return read_bytes(image, site - arguments.size(), arguments) &&
-           std::memcmp(arguments.data(), native_dispatch_main_arguments.data(), arguments.size()) ==
-               0;
+    std::array<std::byte, 7U> arguments{};
+    const std::span<std::byte> actual{arguments.data(), expected.size()};
+    return read_bytes(image, site - expected.size(), actual) &&
+           std::memcmp(actual.data(), expected.data(), expected.size()) == 0;
 }
 
 template <std::size_t Size>
@@ -119,23 +130,26 @@ template <std::size_t Size>
                actual.size() - jump_size) == 0;
 }
 
-[[nodiscard]] inline bool
-main_call_jump_matches(std::uintptr_t site, std::uintptr_t relay, std::uintptr_t image) noexcept {
+[[nodiscard]] inline bool main_call_jump_matches(std::uintptr_t site,
+    std::uintptr_t relay,
+    std::uintptr_t image,
+    std::span<const std::uint8_t> expected_arguments) noexcept {
     std::array<std::byte, 5> call{};
-    return main_arguments_match(site, image) && read_bytes(image, site, call) &&
+    return main_arguments_match(site, image, expected_arguments) && read_bytes(image, site, call) &&
            decode_native_dispatch_call5_target(call, site) == relay;
 }
 
 [[nodiscard]] inline bool main_call_original_matches(std::uintptr_t site,
-    std::uintptr_t image) noexcept {
+    std::uintptr_t image,
+    const NativeDispatchProfile& profile) noexcept {
     std::array<std::byte, 5> call{};
-    return main_arguments_match(site, image) && read_bytes(image, site, call) &&
+    return main_arguments_match(site, image, profile.main_arguments) &&
+           read_bytes(image, site, call) &&
            std::memcmp(call.data(),
-               native_dispatch_main_original_call.data(),
-               native_dispatch_main_original_call.size()) == 0 &&
-           image != 0 && image <= UINTPTR_MAX - native_dispatch_main_message_loop_rva &&
-           decode_native_dispatch_call5_target(call, site) ==
-               image + native_dispatch_main_message_loop_rva;
+               profile.main_original_call.data(),
+               profile.main_original_call.size()) == 0 &&
+           image != 0 && image <= UINTPTR_MAX - profile.main_message_loop_rva &&
+           decode_native_dispatch_call5_target(call, site) == image + profile.main_message_loop_rva;
 }
 
 template <class Platform>
@@ -146,7 +160,8 @@ public:
     [[nodiscard]] bool preflight() noexcept {
         image = platform_.image_base();
         trampoline = platform_.trampoline();
-        if (image == 0 || !platform_.bindings_available()) {
+        const auto* const profile = active_profile();
+        if (image == 0 || !profile || !platform_.bindings_available()) {
             log_warn("Fallout 4 native dispatch preflight: executable image validation or verified "
                      "signatures did not match; compatibility not confirmed.");
             return false;
@@ -156,20 +171,20 @@ public:
                      "version mismatch.");
             return false;
         }
-        const auto manager_slot = read_manager_slot(image);
+        const auto manager_slot = read_manager_slot(image, profile->manager_slot_rva);
         if (!manager_slot) {
             log_warn("Fallout 4 native dispatch preflight: manager slot at 0x{:X} is unreadable.",
-                native_dispatch_manager_slot_rva);
+                profile->manager_slot_rva);
             return false;
         }
         if (*manager_slot != 0) {
             log_warn("Fallout 4 native dispatch preflight: manager slot at 0x{:X} was not "
                      "empty (0x{:X}).",
-                native_dispatch_manager_slot_rva,
+                profile->manager_slot_rva,
                 *manager_slot);
             return false;
         }
-        if (!site_guards_match(image)) {
+        if (!site_guards_match(image, *profile)) {
             log_warn("Fallout 4 native dispatch preflight: hook site byte guards are unreadable "
                      "or do not match original code.");
             return false;
@@ -178,6 +193,10 @@ public:
     }
 
     [[nodiscard]] bool prepare() noexcept {
+        const auto* const profile = active_profile();
+        if (!profile) {
+            return false;
+        }
         allocation = platform_.allocate_branch_pool(trampoline, native_dispatch_pool_size);
         if (!allocation) {
             log_error("Fallout 4 native dispatch prepare: unable to allocate {} bytes from "
@@ -191,25 +210,24 @@ public:
                 address,
                 NativeDispatchTargets{
                     .helper_interceptor = platform_.helper_interceptor(),
-                    .helper_continuation =
-                        image + native_dispatch_helper_rva + sizeof(REL::ASM::JMP6),
+                    .helper_continuation = image + profile->helper_rva + sizeof(REL::ASM::JMP6),
                     .main_wrapper = platform_.main_wrapper(),
                     .remap_interceptor = platform_.remap_interceptor(),
                     .remap_continuation =
-                        image + native_dispatch_remap_button_rva + sizeof(REL::ASM::JMP6),
+                        image + profile->remap_button_rva + sizeof(REL::ASM::JMP6),
                 },
                 layout)) {
             return false;
         }
 
         if (!emit_ui_capture_entry_jump(helper_patch,
-                image + native_dispatch_helper_rva,
+                image + profile->helper_rva,
                 layout.helper.pointer_cell) ||
             !emit_ui_capture_entry_jump(remap_patch,
-                image + native_dispatch_remap_button_rva,
+                image + profile->remap_button_rva,
                 layout.remap_cell) ||
             !emit_native_dispatch_call5(main_patch,
-                image + native_dispatch_main_call_rva,
+                image + profile->main_call_rva,
                 layout.main_relay) ||
             !platform_.flush_instruction_cache(address, native_dispatch_pool_size)) {
             return false;
@@ -219,8 +237,9 @@ public:
     }
 
     [[nodiscard]] bool pin_and_publish() noexcept {
-        if (!allocation || image == 0 ||
-            image > UINTPTR_MAX - native_dispatch_main_message_loop_rva) {
+        const auto* const profile = active_profile();
+        if (!profile || !allocation || image == 0 ||
+            image > UINTPTR_MAX - profile->main_message_loop_rva) {
             return false;
         }
         const auto alloc_address = reinterpret_cast<std::uintptr_t>(allocation);
@@ -239,16 +258,18 @@ public:
         pinned = true;
         const auto helper = reinterpret_cast<SeededOriginal>(allocation + helper_offset);
         const auto remap = reinterpret_cast<RemapOriginal>(allocation + remap_offset);
-        // NOLINTNEXTLINE(performance-no-int-to-ptr) - Validated game main-loop target routine at RVA.
-        const auto main_loop = reinterpret_cast<MainMessageLoopOriginal>(
-            image + native_dispatch_main_message_loop_rva);
+        const auto main_loop_address = image + profile->main_message_loop_rva;
+        // NOLINTNEXTLINE(performance-no-int-to-ptr) - Validated game main-loop target at RVA.
+        const auto main_loop = reinterpret_cast<MainMessageLoopOriginal>(main_loop_address);
         return platform_.publish_originals(helper, remap, main_loop);
     }
 
     [[nodiscard]] bool precommit() const noexcept {
-        if (!pinned || image != platform_.image_base() || !platform_.bindings_available() ||
-            !platform_.interfaces_supported(trampoline) ||
-            read_manager_slot(image) != std::uintptr_t{0U} || !site_guards_match(image)) {
+        const auto* const profile = active_profile();
+        if (!pinned || !profile || image != platform_.image_base() ||
+            !platform_.bindings_available() || !platform_.interfaces_supported(trampoline) ||
+            read_manager_slot(image, profile->manager_slot_rva) != std::uintptr_t{0U} ||
+            !site_guards_match(image, *profile)) {
             return false;
         }
         return platform_.precommit();
@@ -256,22 +277,26 @@ public:
 
     [[nodiscard]] NativeDispatchAttemptInspection attempt_once(NativeDispatchSite site,
         std::uint8_t expected_owned_mask) noexcept {
+        const auto* const profile = active_profile();
+        if (!profile) {
+            return {};
+        }
         std::uintptr_t address{};
         const std::byte* patch{};
         std::size_t patch_size{};
         switch (site) {
         case NativeDispatchSite::helper:
-            address = image + native_dispatch_helper_rva;
+            address = image + profile->helper_rva;
             patch = helper_patch.data();
             patch_size = helper_patch.size();
             break;
         case NativeDispatchSite::remap_button:
-            address = image + native_dispatch_remap_button_rva;
+            address = image + profile->remap_button_rva;
             patch = remap_patch.data();
             patch_size = remap_patch.size();
             break;
         case NativeDispatchSite::main_message_loop:
-            address = image + native_dispatch_main_call_rva;
+            address = image + profile->main_call_rva;
             patch = main_patch.data();
             patch_size = main_patch.size();
             break;
@@ -307,6 +332,10 @@ private:
 
     Platform& platform_;
 
+    [[nodiscard]] const NativeDispatchProfile* active_profile() const noexcept {
+        return platform_.profile();
+    }
+
     [[nodiscard]] bool resources_match() const noexcept {
         return (allocation != nullptr) && layout.bytes_used <= prepared_resources.size() &&
                std::memcmp(allocation, prepared_resources.data(), prepared_resources.size()) == 0 &&
@@ -320,39 +349,45 @@ private:
     }
 
     [[nodiscard]] bool helper_is_original() const noexcept {
-        return matches_bytes(image,
-            image + native_dispatch_helper_rva,
-            native_dispatch_helper_guard);
+        const auto* const profile = active_profile();
+        return profile &&
+               matches_bytes(image, image + profile->helper_rva, native_dispatch_helper_guard);
     }
 
     [[nodiscard]] bool remap_is_original() const noexcept {
-        return matches_bytes(image,
-            image + native_dispatch_remap_button_rva,
-            native_dispatch_remap_guard);
+        const auto* const profile = active_profile();
+        return profile &&
+               matches_bytes(image, image + profile->remap_button_rva, native_dispatch_remap_guard);
     }
 
     [[nodiscard]] bool main_is_original() const noexcept {
-        return main_call_original_matches(image + native_dispatch_main_call_rva, image);
+        const auto* const profile = active_profile();
+        return profile &&
+               main_call_original_matches(image + profile->main_call_rva, image, *profile);
     }
 
     [[nodiscard]] bool helper_is_owned() const noexcept {
-        return entry_jump_matches(image,
-            image + native_dispatch_helper_rva,
-            native_dispatch_helper_guard,
-            layout.helper.pointer_cell);
+        const auto* const profile = active_profile();
+        return profile && entry_jump_matches(image,
+                              image + profile->helper_rva,
+                              native_dispatch_helper_guard,
+                              layout.helper.pointer_cell);
     }
 
     [[nodiscard]] bool remap_is_owned() const noexcept {
-        return entry_jump_matches(image,
-            image + native_dispatch_remap_button_rva,
-            native_dispatch_remap_guard,
-            layout.remap_cell);
+        const auto* const profile = active_profile();
+        return profile && entry_jump_matches(image,
+                              image + profile->remap_button_rva,
+                              native_dispatch_remap_guard,
+                              layout.remap_cell);
     }
 
     [[nodiscard]] bool main_is_owned() const noexcept {
-        return main_call_jump_matches(image + native_dispatch_main_call_rva,
-            layout.main_relay,
-            image);
+        const auto* const profile = active_profile();
+        return profile && main_call_jump_matches(image + profile->main_call_rva,
+                              layout.main_relay,
+                              image,
+                              profile->main_arguments);
     }
 
     [[nodiscard]] bool sites_are_original_or_owned() const noexcept {

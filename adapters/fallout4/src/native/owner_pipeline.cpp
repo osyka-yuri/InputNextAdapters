@@ -11,6 +11,7 @@
 #include "native/owner.hpp"
 #include "native/owner_services.hpp"
 #include "native/radiation_source.hpp"
+#include "native/runtime_profile.hpp"
 #include "native/ui_capture.hpp"
 
 #include <inputnext_adapters/led_policy.hpp>
@@ -638,8 +639,15 @@ bool NativeOwnerPipeline::prepare_main_observation(const PendingObservation& obs
             return false;
         }
         install_pending_.store(false, std::memory_order_release);
-        services_.log_info(
-            "Fallout 4 native event sources registered for the checked 1.11.240 runtime.");
+        services_.log_info("Fallout 4 native event sources registered for the checked runtime.");
+        if (const auto active_runtime = active_game_runtime()) {
+            try {
+                REX::INFO("Checked Fallout 4 runtime profile: {}.",
+                    runtime_display_name(*active_runtime));
+            } catch (...) {
+                log_fallback("InputNext Fallout 4: runtime profile logging failed.\n");
+            }
+        }
     }
 
     if (observation.lifecycle_epoch == 0 || !focused_.load(std::memory_order_acquire)) {
@@ -727,7 +735,7 @@ void NativeOwnerPipeline::report_animation_subscription() noexcept {
 SinkInstall NativeOwnerPipeline::install_sinks() {
     if (!bindings_available()) {
         services_.log_error(
-            "The Fallout 4 executable does not match the guarded 1.11.240 weapon-event binding.");
+            "The Fallout 4 executable does not match the guarded weapon-event binding.");
         return SinkInstall::failed;
     }
 

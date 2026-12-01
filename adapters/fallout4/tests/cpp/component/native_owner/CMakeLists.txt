@@ -16,6 +16,7 @@ add_executable(fallout4_native_owner_component_tests
     "${InputNextFallout4_SOURCE_DIR}/src/native/events.cpp"
     "${InputNextFallout4_SOURCE_DIR}/src/native/observation.cpp"
     "${InputNextFallout4_SOURCE_DIR}/src/native/radiation_source.cpp"
+    "${InputNextFallout4_SOURCE_DIR}/src/native/radiation_factory.cpp"
     "${InputNextFallout4_SOURCE_DIR}/src/native/animation_subscription.cpp"
     "${InputNextFallout4_SOURCE_DIR}/src/native/bindings.cpp"
     "${InputNextFallout4_SOURCE_DIR}/src/native/led_bindings.cpp"

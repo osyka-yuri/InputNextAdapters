@@ -1,5 +1,6 @@
 #include "ui_capture.hpp"
 #include "observation.hpp"
+#include "runtime_profile.hpp"
 #include "ui_capture_pipeline.hpp"
 
 #include "bindings.hpp"
@@ -89,6 +90,8 @@ static_assert(std::is_standard_layout_v<RE::BSSpinLock>);
 static_assert(sizeof(RE::BSReadWriteLock) == sizeof(std::uint32_t) * 2U);
 static_assert(alignof(RE::BSReadWriteLock) == alignof(std::uint32_t));
 static_assert(std::is_standard_layout_v<RE::BSReadWriteLock>);
+static_assert(offsetof(RE::UI, menuStack) == 0x190U);
+static_assert(offsetof(RE::UI, processMessagesLock) == 0x1D8U);
 
 [[nodiscard]] bool is_u32_aligned(const volatile void* address) noexcept {
     return address != nullptr &&
@@ -223,9 +226,11 @@ bool project_ui_static_fields(std::span<const std::byte> image,
     return true;
 }
 
-bool ui_static_fields_eligible(std::uintptr_t image, const UiStaticFields& fields) noexcept {
-    return image <= UINTPTR_MAX - ui_static_storage_rva &&
-           fields.manager_slot == image + ui_static_storage_rva && fields.state == 0 &&
+bool ui_static_fields_eligible(std::uintptr_t image,
+    const UiStaticFields& fields,
+    std::uintptr_t static_storage_rva) noexcept {
+    return image <= UINTPTR_MAX - static_storage_rva &&
+           fields.manager_slot == image + static_storage_rva && fields.state == 0 &&
            fields.shutdown == 0 && fields.running == 1;
 }
 
@@ -234,13 +239,15 @@ bool capture_eligible(std::uintptr_t image,
     std::uint64_t expected_generation,
     std::uint64_t current_generation,
     std::uint64_t in_flight,
-    bool closed) noexcept {
+    bool closed,
+    std::uintptr_t static_storage_rva) noexcept {
     return !closed && expected_generation != 0 && current_generation == expected_generation &&
-           in_flight == 0 && ui_static_fields_eligible(image, fields);
+           in_flight == 0 && ui_static_fields_eligible(image, fields, static_storage_rva);
 }
 
 namespace {
 struct CaptureOperations {
+    UiRuntimeLayout runtime_layout{};
     std::span<const std::byte> image;
     std::uintptr_t image_base{};
     DWORD thread_id{};
@@ -266,14 +273,8 @@ struct CaptureOperations {
     }
 
     [[nodiscard]] bool eligible() const noexcept {
-        const UiStaticOffsets offsets{
-            .manager_slot = ui_static_slot_rva,
-            .state = ui_state_rva,
-            .shutdown = ui_shutdown_rva,
-            .running = ui_running_rva,
-        };
         UiStaticFields fields{};
-        if (!project_ui_static_fields(image, offsets, fields)) {
+        if (!project_ui_static_fields(image, runtime_layout.static_offsets, fields)) {
             return false;
         }
         const auto generation = g_ui_capture_pipeline.generation();
@@ -284,7 +285,8 @@ struct CaptureOperations {
             expected_generation,
             generation,
             in_flight,
-            closed);
+            closed,
+            runtime_layout.static_storage_rva);
     }
 
     [[nodiscard]] bool copy_scalars(const UiInterns& interns,
@@ -379,24 +381,23 @@ struct CaptureOperations {
 };
 
 struct OwnerPhaseOperations {
+    UiRuntimeLayout runtime_layout{};
+
     [[nodiscard]] static bool try_gate() noexcept { return ui_capture_pipeline().try_gate(); }
 
-    [[nodiscard]] static OwnerPhaseFacts read_facts() noexcept {
+    [[nodiscard]] OwnerPhaseFacts read_facts() const noexcept {
         const auto image = checked_image_bytes();
         const auto image_base = checked_image_base();
-        const UiStaticOffsets offsets{
-            .manager_slot = ui_static_slot_rva,
-            .state = ui_state_rva,
-            .shutdown = ui_shutdown_rva,
-            .running = ui_running_rva,
-        };
         UiStaticFields fields{};
-        const bool available = project_ui_static_fields(image, offsets, fields);
+        const bool available =
+            project_ui_static_fields(image, runtime_layout.static_offsets, fields);
         return OwnerPhaseFacts{
             .generation = ui_capture_pipeline().generation(),
             .in_flight = ui_capture_pipeline().in_flight(),
             .closed = ui_capture_pipeline().closed(),
-            .static_fields_eligible = available && ui_static_fields_eligible(image_base, fields),
+            .static_fields_eligible =
+                available &&
+                ui_static_fields_eligible(image_base, fields, runtime_layout.static_storage_rva),
         };
     }
 
@@ -417,7 +418,12 @@ bool publish_ui_capture_originals(SeededOriginal helper, RemapOriginal remap) no
 }
 
 OwnerPhaseAdmission owner_phase_admission(std::uint64_t expected_generation) noexcept {
-    OwnerPhaseOperations operations{};
+    const auto runtime = active_game_runtime();
+    const auto* const layout = runtime ? ui_runtime_layout(*runtime) : nullptr;
+    if (!layout) {
+        return OwnerPhaseAdmission::retired;
+    }
+    OwnerPhaseOperations operations{.runtime_layout = *layout};
     return admit_owner_phase(operations, expected_generation);
 }
 
@@ -435,8 +441,10 @@ bool remap_button_interceptor(RE::ControlMap* control_map,
 UiScalarSnapshot capture_ui_scalars(std::uint64_t expected_generation) noexcept {
     UiScalarSnapshot snapshot{};
     snapshot.generation = expected_generation;
+    const auto runtime = active_game_runtime();
+    const auto* const layout = runtime ? ui_runtime_layout(*runtime) : nullptr;
     const auto initial_generation = ui_transition_generation();
-    if (expected_generation == 0 || initial_generation != expected_generation) {
+    if (!layout || expected_generation == 0 || initial_generation != expected_generation) {
         return snapshot;
     }
 
@@ -459,6 +467,7 @@ UiScalarSnapshot capture_ui_scalars(std::uint64_t expected_generation) noexcept 
     }
 
     CaptureOperations operations{
+        .runtime_layout = *layout,
         .image = image,
         .image_base = image_base,
         .thread_id = thread_id,

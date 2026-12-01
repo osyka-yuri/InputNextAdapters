@@ -5,14 +5,11 @@
 
 #include <RE/M/Main.h>
 
-#include <Windows.h>
-
 #include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 #undef FAIL
 
 #include <atomic>
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string_view>
@@ -136,18 +133,6 @@ ScopedDispatchState::~ScopedDispatchState() noexcept {
 void ScopedDispatchState::reset() noexcept {
     native::native_dispatch_test::reset();
     native::ui_capture_test::reset(1);
-}
-
-ScopedVirtualAllocation::ScopedVirtualAllocation(std::size_t size,
-    unsigned long protection) noexcept
-    : allocation_(static_cast<std::byte*>(
-          VirtualAlloc(nullptr, size, MEM_RESERVE | MEM_COMMIT, protection))) {
-}
-
-ScopedVirtualAllocation::~ScopedVirtualAllocation() noexcept {
-    if (allocation_) {
-        (void)VirtualFree(allocation_, 0, MEM_RELEASE);
-    }
 }
 
 } // namespace fallout4_adapter::tests::dispatch
