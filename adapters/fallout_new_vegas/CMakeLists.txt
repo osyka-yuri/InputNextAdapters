@@ -81,14 +81,15 @@ if(INPUTNEXT_FALLOUT_NEW_VEGAS_BUILD_TESTS)
     include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/InputNextCatch2.cmake")
     add_executable(fallout_new_vegas_native_tests
         src/stealth_detection.cpp
-        tests/configuration_tests.cpp
+        ../fallout_gamebryo/tests/adapter_settings_tests.cpp
         tests/native_combat_tests.cpp
         tests/native_event_reducer_tests.cpp
         tests/native_observation_tests.cpp
         tests/stealth_detection_tests.cpp
     )
     target_compile_definitions(fallout_new_vegas_native_tests PRIVATE
-        "INPUTNEXT_FNV_INI_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
+        "INPUTNEXT_FALLOUT_INI_NAME=\"InputNextFalloutNewVegas\""
+        "INPUTNEXT_FALLOUT_INI_DIRECTORY=\"${CMAKE_CURRENT_SOURCE_DIR}\"")
     target_include_directories(fallout_new_vegas_native_tests PRIVATE "${InputNextAdapters_SOURCE_DIR}/tests")
     target_link_libraries(fallout_new_vegas_native_tests PRIVATE
         fallout_new_vegas_capture fallout_new_vegas_sdk fallout_gamebryo_session Catch2::Catch2WithMain)
