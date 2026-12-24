@@ -17,7 +17,7 @@ add_library(fallout_gamebryo_policy STATIC
     src/settings.cpp
     src/trigger_effects.cpp
 )
-target_include_directories(fallout_gamebryo_policy PUBLIC include)
+target_include_directories(fallout_gamebryo_policy PUBLIC include "${CMAKE_CURRENT_SOURCE_DIR}/..")
 target_link_libraries(fallout_gamebryo_policy PUBLIC InputNextAdapters::effects)
 inputnext_configure_target(fallout_gamebryo_policy PRODUCTION)
 

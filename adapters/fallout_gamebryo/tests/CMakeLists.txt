@@ -2,6 +2,7 @@ add_executable(fallout_gamebryo_tests
     audio_profiles_tests.cpp
     combat_feedback_tests.cpp
     gait_policy_tests.cpp
+    native_hook_patching_tests.cpp
     policy_tests.cpp
     session_tests.cpp
     settings_tests.cpp
