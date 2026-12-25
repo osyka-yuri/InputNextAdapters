@@ -13,8 +13,13 @@ endif()
 add_library(fallout_gamebryo_policy STATIC
     src/body_effects.cpp
     src/body_recipes.cpp
+    src/capture.cpp
+    src/combat.cpp
+    src/game_sample.cpp
     src/policy.cpp
     src/settings.cpp
+    src/signals.cpp
+    src/stealth_detection.cpp
     src/trigger_effects.cpp
 )
 target_include_directories(fallout_gamebryo_policy PUBLIC include "${CMAKE_CURRENT_SOURCE_DIR}/..")

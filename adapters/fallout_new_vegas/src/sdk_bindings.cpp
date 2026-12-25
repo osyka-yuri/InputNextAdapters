@@ -2,6 +2,8 @@
 
 #include "stealth_detection.hpp"
 
+#include <fallout_gamebryo/stealth_detection.hpp>
+
 #include <bit>
 #include <cstddef>
 #include <cstdint>
@@ -47,6 +49,8 @@ static_assert(unseen_offset < sizeof(PlayerCharacter));
 
 using TotalDetectionValue = std::int32_t(__thiscall*)(ActorProcessManager*, Actor*, bool);
 
+using fallout_gamebryo::DetectionState;
+
 std::optional<DetectionState> read_player_detection() noexcept {
     auto* const player = *g_thePlayer;
     if (!player || !player->parentCell || !player->baseProcess ||
@@ -62,11 +66,11 @@ std::optional<DetectionState> read_player_detection() noexcept {
         unseen || in_combat
             ? 0
             : total(std::bit_cast<ActorProcessManager*>(process_manager), player, false);
-    return classify_detection(unseen, in_combat, value);
+    return fallout_gamebryo::classify_detection(unseen, in_combat, value);
 }
 } // namespace
 
-StealthDetection::Reader native_stealth_reader() noexcept {
+fallout_gamebryo::StealthDetection::Reader native_stealth_reader() noexcept {
     const auto* module = GetModuleHandleW(nullptr);
     if (std::bit_cast<std::uintptr_t>(module) != image_base) {
         return nullptr;

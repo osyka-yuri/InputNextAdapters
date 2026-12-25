@@ -24,10 +24,6 @@ using inputnext::adapters::MonoTime;
     return ratio && std::isfinite(*ratio) && *ratio >= 0.0F && *ratio <= 1.0F;
 }
 
-[[nodiscard]] bool fresh(MonoTime timestamp, MonoTime now, std::chrono::milliseconds age) noexcept {
-    return timestamp <= now && now - timestamp <= age;
-}
-
 [[nodiscard]] BodyEffect shot_effect(WeaponClass weapon) noexcept {
     switch (weapon) {
     case WeaponClass::pistol:

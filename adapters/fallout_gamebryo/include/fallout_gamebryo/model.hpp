@@ -16,8 +16,22 @@ inline constexpr std::size_t event_capacity = 64;
 inline constexpr auto snapshot_timeout = std::chrono::milliseconds{150};
 inline constexpr std::uint32_t effect_ttl_ms = 150;
 
+[[nodiscard]] constexpr bool
+fresh(MonoTime timestamp, MonoTime now, std::chrono::milliseconds age) noexcept {
+    return timestamp <= now && now - timestamp <= age;
+}
+
 enum class Mode : std::uint8_t { unavailable, gameplay, vats_selection, vats_playback, menu };
-enum class Menu : std::uint8_t { none, inventory, lockpick, terminal, repair, crafting, other };
+enum class Menu : std::uint8_t {
+    none,
+    inventory,
+    lockpick,
+    terminal,
+    repair,
+    crafting,
+    other,
+    container
+};
 enum class TriggerSide : std::uint8_t { none, left, right };
 enum class Gait : std::uint8_t { none, walk, run, sneak };
 enum class PlayerReaction : std::uint8_t { steady, staggered, knocked_down };
@@ -137,6 +151,7 @@ struct Event {
     case Menu::crafting:
         return kind == EventKind::craft;
     case Menu::none:
+    case Menu::container:
     case Menu::other:
         return false;
     }

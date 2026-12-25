@@ -87,7 +87,7 @@ private:
     EventSources event_sources_;
     SignalTranslator translator_;
     LandingTriggerReadiness landing_trigger_readiness_;
-    StealthDetection stealth_detection_;
+    fallout_gamebryo::StealthDetection stealth_detection_;
     // Only game-thread callbacks write this batch. The worker copies it on publish.
     std::array<fallout_gamebryo::Event, fallout_gamebryo::event_capacity> event_buffer_{};
     std::size_t event_count_{};

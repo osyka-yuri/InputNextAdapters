@@ -50,7 +50,6 @@ add_library(InputNextFalloutNewVegas SHARED
     src/native_state.cpp
     src/plugin.cpp
     src/sdk_bindings.cpp
-    src/stealth_detection.cpp
     src/InputNextFalloutNewVegas.def
 )
 target_link_libraries(InputNextFalloutNewVegas PRIVATE
@@ -80,12 +79,10 @@ file(GENERATE
 if(INPUTNEXT_FALLOUT_NEW_VEGAS_BUILD_TESTS)
     include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/InputNextCatch2.cmake")
     add_executable(fallout_new_vegas_native_tests
-        src/stealth_detection.cpp
         ../fallout_gamebryo/tests/adapter_settings_tests.cpp
         tests/native_combat_tests.cpp
         tests/native_event_reducer_tests.cpp
         tests/native_observation_tests.cpp
-        tests/stealth_detection_tests.cpp
     )
     target_compile_definitions(fallout_new_vegas_native_tests PRIVATE
         "INPUTNEXT_FALLOUT_INI_NAME=\"InputNextFalloutNewVegas\""
