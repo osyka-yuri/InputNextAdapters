@@ -2,6 +2,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <fallout_gamebryo/model.hpp>
+#include <fallout_gamebryo/signals.hpp>
 #include <inputnext_adapters/body_program.hpp>
 
 #include <chrono>
@@ -17,29 +18,31 @@ using fallout_gamebryo::HitOutcome;
 using fallout_gamebryo::Menu;
 using fallout_gamebryo::Mode;
 using fallout_gamebryo::MonoTime;
+using fallout_gamebryo::NativeSignal;
+using fallout_gamebryo::NativeSignalKind;
 using fallout_gamebryo::WeaponClass;
-using fallout_new_vegas::NativeSignal;
-using fallout_new_vegas::NativeSignalKind;
+using fallout_new_vegas::GameSignal;
+using fallout_new_vegas::GameSignalKind;
 using fallout_new_vegas::SignalTranslator;
 
 constexpr std::uint32_t player = 0x14;
 constexpr std::uint32_t npc = 0x201;
 constexpr std::uint32_t rifle = 0x14A;
 
-[[nodiscard]] NativeSignal fire(MonoTime captured_at = MonoTime{}, std::uint64_t frame = 40) {
-    return NativeSignal{.at = captured_at,
+[[nodiscard]] GameSignal fire(MonoTime captured_at = MonoTime{}, std::uint64_t frame = 40) {
+    return GameSignal{.at = captured_at,
         .epoch = 3,
         .frame = frame,
         .mode = Mode::gameplay,
-        .kind = NativeSignalKind::fire_weapon,
+        .kind = GameSignalKind::fire_weapon,
         .source = player,
         .form = rifle,
         .weapon_class = WeaponClass::rifle};
 }
 
-[[nodiscard]] NativeSignal projectile(MonoTime captured_at = MonoTime{}, std::uint64_t frame = 40) {
+[[nodiscard]] GameSignal projectile(MonoTime captured_at = MonoTime{}, std::uint64_t frame = 40) {
     auto signal = fire(captured_at, frame);
-    signal.kind = NativeSignalKind::projectile_create;
+    signal.kind = GameSignalKind::projectile_create;
     signal.weapon_class = WeaponClass::none;
     return signal;
 }
@@ -140,8 +143,14 @@ TEST_CASE("A reload transition cancels both sides of an incomplete shot pair",
 TEST_CASE("A dry-fire signal requires the player's firearm in gameplay", "[new-vegas][signals]") {
     SignalTranslator translator;
     translator.reset(3);
-    auto signal = fire(MonoTime{} + 10ms);
-    signal.kind = NativeSignalKind::dry_fire;
+    NativeSignal signal{.at = MonoTime{} + 10ms,
+        .epoch = 3,
+        .frame = 40,
+        .mode = Mode::gameplay,
+        .kind = NativeSignalKind::dry_fire,
+        .source = player,
+        .form = rifle,
+        .weapon_class = WeaponClass::rifle};
     const auto click = require_event(translator.translate(signal, player));
     CHECK(click.kind == EventKind::dry_fire);
     CHECK(click.weapon == rifle);
@@ -259,6 +268,36 @@ TEST_CASE("Confirmed incoming combat outcomes preserve their hit facts", "[new-v
           HitOutcome::sneak_critical);
 }
 
+TEST_CASE("VATS selection accepts only confirmed damage to the player", "[new-vegas][signals]") {
+    SignalTranslator translator;
+    translator.reset(3);
+    NativeSignal hit{.at = MonoTime{} + 10ms,
+        .epoch = 3,
+        .frame = 40,
+        .mode = Mode::vats_selection,
+        .kind = NativeSignalKind::hit_received,
+        .source = npc,
+        .target = player};
+    CHECK_FALSE(translator.translate(hit, player));
+    hit.confirmed_damage = true;
+    SECTION("incoming damage") {
+        CHECK(require_event(translator.translate(hit, player)).kind == EventKind::hit);
+    }
+    SECTION("blast damage") {
+        hit.explosion_damage = true;
+        CHECK(require_event(translator.translate(hit, player)).kind == EventKind::explosion);
+    }
+    SECTION("outgoing damage") {
+        hit.source = player;
+        hit.target = npc;
+        CHECK_FALSE(translator.translate(hit, player));
+    }
+    SECTION("paused menu") {
+        hit.mode = Mode::menu;
+        CHECK_FALSE(translator.translate(hit, player));
+    }
+}
+
 TEST_CASE("One player blast yields one outgoing cue across multiple targets",
     "[new-vegas][signals]") {
     SignalTranslator translator;
@@ -344,16 +383,16 @@ TEST_CASE("NPC contacts are ignored and melee swings require melee weapons",
     CHECK_FALSE(translator.translate(hit, player));
 }
 
-TEST_CASE("Only a positive player lock-count change confirms a lockpick success",
+TEST_CASE("Only a single player lock-count increment confirms a lockpick success",
     "[new-vegas][signals]") {
     SignalTranslator translator;
     translator.reset(1);
-    NativeSignal change{.at = MonoTime{} + 1ms,
+    GameSignal change{.at = MonoTime{} + 1ms,
         .epoch = 1,
         .frame = 9,
         .mode = Mode::menu,
         .menu = Menu::lockpick,
-        .kind = NativeSignalKind::misc_stat_change,
+        .kind = GameSignalKind::misc_stat_change,
         .source = player,
         .detail = 4,
         .delta = 1};
@@ -361,6 +400,9 @@ TEST_CASE("Only a positive player lock-count change confirms a lockpick success"
     CHECK(opened.kind == EventKind::pick_lock);
     CHECK(opened.source == player);
     CHECK(opened.menu == Menu::lockpick);
+
+    change.delta = 2;
+    CHECK_FALSE(translator.translate(change, player));
 
     change.delta = 0;
     CHECK_FALSE(translator.translate(change, player));
@@ -404,18 +446,25 @@ TEST_CASE("Terminal outcomes require a player and a terminal reference in the co
     "[new-vegas][signals]") {
     SignalTranslator translator;
     translator.reset(3);
-    NativeSignal signal{.at = MonoTime{} + 20ms,
+    GameSignal signal{.at = MonoTime{} + 20ms,
         .epoch = 3,
         .frame = 40,
         .mode = Mode::menu,
         .menu = Menu::terminal,
-        .kind = NativeSignalKind::terminal_hacked,
+        .kind = GameSignalKind::terminal_hacked,
         .source = player,
         .target = 0x372U};
 
     CHECK(require_event(translator.translate(signal, player)).kind == EventKind::terminal_success);
-    signal.kind = NativeSignalKind::terminal_hack_failed;
-    const auto locked = require_event(translator.translate(signal, player));
+    const NativeSignal failure{.at = signal.at,
+        .epoch = signal.epoch,
+        .frame = signal.frame,
+        .mode = signal.mode,
+        .menu = signal.menu,
+        .kind = NativeSignalKind::terminal_hack_failed,
+        .source = signal.source,
+        .target = signal.target};
+    const auto locked = require_event(translator.translate(failure, player));
     CHECK(locked.kind == EventKind::terminal_failure);
     CHECK(locked.at == signal.at);
     CHECK(locked.target == signal.target);
@@ -442,11 +491,11 @@ TEST_CASE("Verified miscellaneous stat changes map only to supported cues",
     "[new-vegas][signals]") {
     SignalTranslator translator;
     translator.reset(4);
-    NativeSignal change{.at = MonoTime{} + 1ms,
+    GameSignal change{.at = MonoTime{} + 1ms,
         .epoch = 4,
         .frame = 5,
         .mode = Mode::gameplay,
-        .kind = NativeSignalKind::misc_stat_change,
+        .kind = GameSignalKind::misc_stat_change,
         .source = player,
         .delta = 1};
 
@@ -480,6 +529,41 @@ TEST_CASE("Verified miscellaneous stat changes map only to supported cues",
 
     change.detail = 10;
     CHECK_FALSE(translator.translate(change, player));
+}
+
+TEST_CASE("Common and New Vegas signals share event action sequencing", "[new-vegas][signals]") {
+    SignalTranslator translator;
+    translator.reset(4);
+
+    const NativeSignal dry_fire{.at = MonoTime{} + 1ms,
+        .epoch = 4,
+        .frame = 1,
+        .mode = Mode::gameplay,
+        .kind = NativeSignalKind::dry_fire,
+        .source = player,
+        .form = rifle,
+        .weapon_class = WeaponClass::rifle};
+    const auto first = require_event(translator.translate(dry_fire, player));
+
+    const GameSignal progress{.at = MonoTime{} + 2ms,
+        .epoch = 4,
+        .frame = 2,
+        .mode = Mode::gameplay,
+        .kind = GameSignalKind::misc_stat_change,
+        .source = player,
+        .detail = 0,
+        .delta = 1};
+    const auto second = require_event(translator.translate(progress, player));
+
+    auto vats = dry_fire;
+    vats.at += 1ms;
+    vats.frame = 3;
+    vats.mode = Mode::vats_selection;
+    vats.kind = NativeSignalKind::vats_select;
+    const auto third = require_event(translator.translate(vats, player));
+
+    CHECK(second.action == first.action + 1U);
+    CHECK(third.action == second.action + 1U);
 }
 
 TEST_CASE("Player equip and typed VATS mode changes use distinct events", "[new-vegas][signals]") {

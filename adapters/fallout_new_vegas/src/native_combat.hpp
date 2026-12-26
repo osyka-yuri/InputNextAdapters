@@ -1,26 +1,28 @@
 #pragma once
 
-#include "event_reducer.hpp"
+#include "nvse_sdk.hpp"
 
 #include <fallout_gamebryo/model.hpp>
+#include <fallout_gamebryo/signals.hpp>
 
 #include <cstdint>
 #include <optional>
 
-struct ActorHitData;
-
 namespace fallout_new_vegas {
-struct HitForms {
-    std::uint32_t source{};
-    std::uint32_t target{};
-    std::uint32_t weapon{};
-    fallout_gamebryo::WeaponClass weapon_class{fallout_gamebryo::WeaponClass::none};
+using fallout_gamebryo::HitForms;
+using fallout_gamebryo::NativeSignal;
+using fallout_gamebryo::ReactionState;
+
+struct WeaponClassificationFacts {
+    std::uint32_t form_id{};
+    std::uint32_t type{};
+    std::uint32_t projectiles{};
+    std::uint32_t weapon_skill{};
 };
 
-struct ReactionState {
-    std::uint8_t knocked_state{};
-    std::int32_t animation_action{};
-};
+[[nodiscard]] fallout_gamebryo::WeaponClass classify_weapon(
+    const WeaponClassificationFacts& weapon) noexcept;
+[[nodiscard]] fallout_gamebryo::WeaponClass classify_weapon(const TESObjectWEAP* weapon) noexcept;
 
 [[nodiscard]] std::optional<NativeSignal>
 read_hit_signal(const ActorHitData& hit, const HitForms& forms, bool incoming) noexcept;

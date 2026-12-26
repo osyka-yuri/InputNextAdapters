@@ -4,7 +4,10 @@
 #include "native_observation.hpp"
 #include "nvse_sdk.hpp"
 
+#include <fallout_gamebryo/game_menu.hpp>
+#include <fallout_gamebryo/game_sample.hpp>
 #include <fallout_gamebryo/model.hpp>
+#include <fallout_gamebryo/observation.hpp>
 
 #include <nvse/GameAPI.h>
 #include <nvse/GameForms.h>
@@ -13,9 +16,7 @@
 #include <nvse/GameTypes.h>
 #include <nvse/GameUI.h>
 
-#include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -23,17 +24,13 @@
 namespace fallout_new_vegas {
 namespace {
 using fallout_gamebryo::Menu;
-using fallout_gamebryo::Mode;
-using fallout_gamebryo::WeaponClass;
+using fallout_gamebryo::ObservationFacts;
+using fallout_gamebryo::PlayerAnimation;
 
 // JIP-LN's IsInAir reads hkState bit 1 from this controller context.
 // ShowOff 1.84's typed Havok layout places the context and state at these x86 offsets.
 struct CharacterContextView {
-    std::uint32_t vtable;
-    std::uint16_t size_and_flags;
-    std::uint16_t reference_count;
-    std::uint32_t unknown_08;
-    std::uint32_t state_manager;
+    std::array<std::byte, 0x10> header;
     std::uint32_t state;
     std::array<std::uint32_t, 7> unknown_14;
 };
@@ -80,13 +77,9 @@ void capture_radiation(PlayerCharacter* player,
     const auto radiation_dose = (player->avOwner.*current_actor_value)(eActorVal_RadLevel);
     const auto water_radiation = middle_high->waterRadsSec;
     const auto active_radiation = player->baseProcess->GetRadsSec();
-    if (std::isfinite(radiation_dose) && radiation_dose >= 0.0F) {
-        facts.radiation = std::clamp(radiation_dose / 1000.0F, 0.0F, 1.0F);
-    }
-    if (std::isfinite(water_radiation) && std::isfinite(active_radiation)) {
-        facts.radiation_sources =
-            static_cast<std::uint32_t>(water_radiation > 0.0F || active_radiation > 0.0F);
-    }
+    facts.radiation = fallout_gamebryo::radiation_fraction(radiation_dose);
+    facts.radiation_sources =
+        fallout_gamebryo::radiation_sources({water_radiation, active_radiation});
 }
 
 bool accepts_ammo(const TESForm& configured, const TESAmmo& selected) noexcept {
@@ -100,14 +93,10 @@ bool accepts_ammo(const TESForm& configured, const TESAmmo& selected) noexcept {
 
 void capture_weapon(const PlayerCharacter* player,
     const MiddleHighProcess* middle_high,
-    PlayerAnimation animation,
     ObservationFacts& facts) noexcept {
     facts.aiming = middle_high != nullptr && middle_high->isAiming != 0;
     const auto* weapon = player->GetEquippedWeapon();
     if (!weapon) {
-        if (animation == PlayerAnimation::melee_attack) {
-            facts.weapon.kind = WeaponClass::unarmed;
-        }
         return;
     }
     facts.weapon.id = form_id(weapon);
@@ -128,7 +117,6 @@ void capture_weapon(const PlayerCharacter* player,
 
 void capture_movement(const PlayerCharacter* player,
     MiddleHighProcess* process,
-    std::uint32_t movement_flags,
     ObservationFacts& facts) noexcept {
     if (!process) {
         return;
@@ -138,14 +126,11 @@ void capture_movement(const PlayerCharacter* player,
         return;
     }
     const auto* view = reinterpret_cast<const CharacterControllerView*>(controller);
-    fallout_gamebryo::Movement movement{};
-    movement.cell = player->parentCell ? form_id(player->parentCell) : 0;
-    movement.height = player->posZ;
-    movement.x = player->posX;
-    movement.y = player->posY;
-    movement.airborne = (view->character_context.state & hk_state_in_air) != 0U;
-    movement.gait = gait_from_movement_flags(movement_flags, movement.airborne);
-    facts.movement = movement;
+    facts.movement = fallout_gamebryo::Movement{.cell = form_id(player->parentCell),
+        .height = player->posZ,
+        .x = player->posX,
+        .y = player->posY,
+        .airborne = (view->character_context.state & hk_state_in_air) != 0U};
 }
 
 PlayerAnimation classify_animation(std::int32_t action) noexcept {
@@ -163,53 +148,20 @@ PlayerAnimation classify_animation(std::int32_t action) noexcept {
     }
 }
 
-Mode observe_mode(Menu& menu, bool vats_menu_visible, std::uint32_t vats_mode) noexcept {
-    if (InterfaceManager::IsMenuVisible(kMenuType_Start) ||
-        InterfaceManager::IsMenuVisible(kMenuType_Loading)) {
-        menu = Menu::other;
-        return Mode::unavailable;
-    }
-    if (vats_mode == VATSCameraData::kVATSMode_Playback) {
-        menu = Menu::none;
-        return Mode::vats_playback;
-    }
-    if (vats_menu_visible) {
-        if (vats_mode == VATSCameraData::kVATSMode_TargetSelect ||
-            vats_mode == VATSCameraData::kVATSMode_LimbSelectOrZoom) {
-            menu = Menu::none;
-            return Mode::vats_selection;
-        }
-        menu = Menu::other;
-        return Mode::menu;
-    }
-    if (InterfaceManager::IsMenuVisible(kMenuType_LockPick)) {
-        menu = Menu::lockpick;
-        return Mode::menu;
-    }
-    if (InterfaceManager::IsMenuVisible(kMenuType_Computers) ||
-        InterfaceManager::IsMenuVisible(kMenuType_Hacking)) {
-        menu = Menu::terminal;
-        return Mode::menu;
-    }
-    if (InterfaceManager::IsMenuVisible(kMenuType_Repair)) {
-        menu = Menu::repair;
-        return Mode::menu;
-    }
-    if (InterfaceManager::IsMenuVisible(kMenuType_Recipe)) {
-        menu = Menu::crafting;
-        return Mode::menu;
-    }
-    if (InterfaceManager::IsMenuVisible(kMenuType_Inventory)) {
-        menu = Menu::inventory;
-        return Mode::menu;
-    }
+namespace menu_type = fallout_gamebryo::menu_type;
+static_assert(kMenuType_Inventory == menu_type::inventory);
+static_assert(kMenuType_Loading == menu_type::loading);
+static_assert(kMenuType_Container == menu_type::container);
+static_assert(kMenuType_Start == menu_type::start);
+static_assert(kMenuType_LockPick == menu_type::lockpick);
+static_assert(kMenuType_Repair == menu_type::repair);
+static_assert(kMenuType_Hacking == menu_type::hacking);
+static_assert(kMenuType_VATS == menu_type::vats);
+static_assert(kMenuType_Computers == menu_type::computers);
+
+[[nodiscard]] bool is_menu_mode() noexcept {
     const auto* interface = InterfaceManager::GetSingleton();
-    if (interface && interface->activeMenu) {
-        menu = Menu::other;
-        return Mode::menu;
-    }
-    menu = Menu::none;
-    return Mode::gameplay;
+    return interface != nullptr && interface->activeMenu != nullptr;
 }
 } // namespace
 
@@ -221,51 +173,6 @@ std::uint32_t form_id(const TESForm* form) noexcept {
     return form != nullptr ? form->refID : 0;
 }
 
-WeaponClass classify_weapon(const TESObjectWEAP* weapon) noexcept {
-    if (!weapon) {
-        return WeaponClass::none;
-    }
-    switch (form_id(weapon)) {
-    case 0x0000433FU: // WeapMinigun
-    case 0x001629B6U: // WeapNVMinigunUnique
-    case 0x0000432EU: // WeapGatlingLaser
-    case 0x0000432DU: // WeapFlamer
-    case 0x000906DAU: // WeapNVIncinerator
-    case 0x000E2BFCU: // WeapHeavyIncinerator
-        return WeaponClass::heavy;
-    default:
-        break;
-    }
-    if (weapon->numProjectiles > 1U && weapon->weaponSkill == eActorVal_Guns) {
-        return WeaponClass::shotgun;
-    }
-    switch (weapon->eWeaponType) {
-    case TESObjectWEAP::kWeapType_HandToHandMelee:
-        return WeaponClass::unarmed;
-    case TESObjectWEAP::kWeapType_OneHandMelee:
-    case TESObjectWEAP::kWeapType_TwoHandMelee:
-    case TESObjectWEAP::kWeapType_TwoHandHandle:
-        return WeaponClass::melee;
-    case TESObjectWEAP::kWeapType_OneHandPistol:
-        return WeaponClass::pistol;
-    case TESObjectWEAP::kWeapType_OneHandPistolEnergy:
-    case TESObjectWEAP::kWeapType_TwoHandRifleEnergy:
-        return WeaponClass::energy;
-    case TESObjectWEAP::kWeapType_TwoHandRifle:
-    case TESObjectWEAP::kWeapType_TwoHandAutomatic:
-        return WeaponClass::rifle;
-    case TESObjectWEAP::kWeapType_TwoHandLauncher:
-        return WeaponClass::launcher;
-    case TESObjectWEAP::kWeapType_OneHandGrenade:
-    case TESObjectWEAP::kWeapType_OneHandMine:
-    case TESObjectWEAP::kWeapType_OneHandLunchboxMine:
-    case TESObjectWEAP::kWeapType_OneHandThrown:
-        return WeaponClass::thrown;
-    default:
-        return WeaponClass::generic_firearm;
-    }
-}
-
 GameSample sample_game(ObservationFacts facts) noexcept {
     auto* const player = current_player();
     const auto player_id = form_id(player);
@@ -273,12 +180,19 @@ GameSample sample_game(ObservationFacts facts) noexcept {
         return {.observation = make_observation(facts)};
     }
     facts.player = player_id;
+    static_assert(
+        VATSCameraData::kVATSMode_TargetSelect == fallout_gamebryo::vats_mode::target_select);
+    static_assert(VATSCameraData::kVATSMode_LimbSelectOrZoom ==
+                  fallout_gamebryo::vats_mode::limb_select_or_zoom);
+    static_assert(VATSCameraData::kVATSMode_Playback == fallout_gamebryo::vats_mode::playback);
     const auto* vats = VATSCameraData::GetSingleton();
     // xNVSE exposes this singleton at a fixed address in the supported executable.
     // NOLINTNEXTLINE(clang-analyzer-optin.core.FixedAddressDereference)
     const auto vats_mode = vats ? vats->mode : VATSCameraData::kVATSMode_None;
-    facts.mode =
-        observe_mode(facts.menu, InterfaceManager::IsMenuVisible(kMenuType_VATS), vats_mode);
+    const auto context = fallout_gamebryo::observe_mode(vats_mode,
+        {.id = kMenuType_Recipe, .menu = Menu::crafting},
+        InterfaceManager::IsMenuVisible,
+        is_menu_mode);
 
     capture_actor_values(player, facts);
     auto* const middle_high = middle_high_process(*player->baseProcess);
@@ -291,23 +205,15 @@ GameSample sample_game(ObservationFacts facts) noexcept {
             ReactionState{.knocked_state = middle_high->knockedState, .animation_action = action};
         facts.reaction = read_player_reaction(*reaction);
     }
-    facts.reloading = action == HighProcess::kAnimAction_Reload;
-    capture_weapon(player, middle_high, animation, facts);
+    static_assert(HighProcess::kAnimAction_Reload == 9);
+    facts.reloading = is_reload_action(action);
+    capture_weapon(player, middle_high, facts);
     std::uint32_t movement_flags{};
     if (player->actorMover) {
         movement_flags = player->actorMover->Unk_08();
-        capture_movement(player, middle_high, movement_flags, facts);
+        capture_movement(player, middle_high, facts);
     }
 
-    GameSample sample{.observation = make_observation(facts),
-        .raw_reaction = reaction,
-        .animation = animation,
-        .sneaking = is_sneaking(movement_flags)};
-    if (facts.mode == Mode::vats_selection) {
-        sample.vats_selection = vats_mode == VATSCameraData::kVATSMode_TargetSelect
-                                    ? VatsSelection::target
-                                    : VatsSelection::limb;
-    }
-    return sample;
+    return fallout_gamebryo::make_game_sample(facts, context, animation, reaction, movement_flags);
 }
 } // namespace fallout_new_vegas

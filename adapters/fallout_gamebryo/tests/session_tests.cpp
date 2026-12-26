@@ -19,6 +19,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -357,8 +358,10 @@ TEST_CASE("Fallout worker bounds context cleanup after repeated stop requests",
     MonoTime stopped_at;
     {
         const Settings settings = test_settings();
-        const WorkerCallbacks callbacks{.cleanup_incomplete = [] noexcept {
-            cleanup_notifications.fetch_add(1U, std::memory_order_relaxed);
+        const WorkerCallbacks callbacks{.log = [](std::string_view message) noexcept {
+            if (message == "output context cleanup remains pending at game exit") {
+                cleanup_notifications.fetch_add(1U, std::memory_order_relaxed);
+            }
         }};
         const auto worker = std::make_unique<EffectWorker>(output, settings, callbacks);
         REQUIRE(worker->start());

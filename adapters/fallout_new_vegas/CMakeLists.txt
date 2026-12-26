@@ -82,6 +82,7 @@ if(INPUTNEXT_FALLOUT_NEW_VEGAS_BUILD_TESTS)
         ../fallout_gamebryo/tests/adapter_settings_tests.cpp
         tests/native_combat_tests.cpp
         tests/native_event_reducer_tests.cpp
+        tests/native_frame_tests.cpp
         tests/native_observation_tests.cpp
     )
     target_compile_definitions(fallout_new_vegas_native_tests PRIVATE

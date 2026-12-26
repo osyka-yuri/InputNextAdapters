@@ -1,6 +1,7 @@
 #include "event_reducer.hpp"
 
 #include <fallout_gamebryo/model.hpp>
+#include <fallout_gamebryo/signals.hpp>
 #include <inputnext_adapters/body_program.hpp>
 
 #include <algorithm>
@@ -12,24 +13,14 @@ namespace fallout_new_vegas {
 namespace {
 using fallout_gamebryo::Event;
 using fallout_gamebryo::EventKind;
-using fallout_gamebryo::HitOutcome;
-using fallout_gamebryo::Menu;
 using fallout_gamebryo::Mode;
 using fallout_gamebryo::MonoTime;
-using fallout_gamebryo::WeaponClass;
 
 constexpr auto correlation_window = std::chrono::milliseconds{150};
 
 // Match the full stat code from ShowOff 1.84 internal/decoding.h.
 // NOLINTNEXTLINE(performance-enum-size)
 enum class MiscStat : std::uint32_t {
-    quests_completed = 0,
-    locations_discovered = 1,
-    locks_picked = 4,
-    stimpaks_taken = 6,
-    rad_x_taken = 7,
-    rad_away_taken = 8,
-    chems_taken = 9,
     doctor_bags_used = 26,
     challenges_completed = 27,
     items_crafted = 32,
@@ -44,51 +35,35 @@ bool expired(MonoTime sampled_at, MonoTime now) noexcept {
     return sampled_at > now || sampled_at < now - correlation_window;
 }
 
-bool same_discharge(const NativeSignal& fire, const NativeSignal& projectile) noexcept {
+bool same_discharge(const GameSignal& fire, const GameSignal& projectile) noexcept {
     return fire.source == projectile.source && fire.form == projectile.form &&
            fire.mode == projectile.mode &&
            (fire.frame > projectile.frame ? fire.frame - projectile.frame
                                           : projectile.frame - fire.frame) <= 1U;
 }
 
-std::optional<EventKind> stat_action(const NativeSignal& signal) noexcept {
-    if (signal.delta <= 0) {
-        return std::nullopt;
-    }
-    const auto menu = signal.mode == Mode::menu ? signal.menu : Menu::none;
-    switch (static_cast<MiscStat>(signal.detail)) {
-    case MiscStat::locks_picked:
-        return menu == Menu::lockpick ? std::optional{EventKind::pick_lock} : std::nullopt;
-    case MiscStat::stimpaks_taken:
-    case MiscStat::rad_x_taken:
-    case MiscStat::rad_away_taken:
-    case MiscStat::chems_taken:
+std::optional<EventKind> stat_kind(std::uint32_t id) noexcept {
+    switch (static_cast<MiscStat>(id)) {
     case MiscStat::doctor_bags_used:
-        return menu == Menu::inventory ? std::optional{EventKind::aid} : std::nullopt;
+        return EventKind::aid;
     case MiscStat::items_crafted:
-        return menu == Menu::crafting ? std::optional{EventKind::craft} : std::nullopt;
+        return EventKind::craft;
     case MiscStat::items_repaired:
-        return menu == Menu::repair ? std::optional{EventKind::repair} : std::nullopt;
-    case MiscStat::quests_completed:
-    case MiscStat::locations_discovered:
+        return EventKind::repair;
     case MiscStat::challenges_completed:
-        return signal.mode == Mode::gameplay ? std::optional{EventKind::progress} : std::nullopt;
+        return EventKind::progress;
     default:
-        return std::nullopt;
+        return fallout_gamebryo::common_stat_kind(id);
     }
 }
 } // namespace
 
 void SignalTranslator::reset(std::uint64_t epoch) noexcept {
     epoch_ = epoch;
-    next_action_ = 1;
+    events_ = {};
     cancel_pending_shots();
     recent_projectiles_ = {};
-    recent_hits_ = {};
-    recent_player_blasts_ = {};
     next_projectile_identity_ = 0;
-    next_hit_identity_ = 0;
-    next_blast_identity_ = 0;
 }
 
 void SignalTranslator::advance(MonoTime now) noexcept {
@@ -113,33 +88,7 @@ void SignalTranslator::expire(MonoTime now) noexcept {
     }
 }
 
-Event SignalTranslator::make_event(const NativeSignal& signal, EventKind kind) noexcept {
-    return {.at = signal.at,
-        .epoch = signal.epoch,
-        .frame = signal.frame,
-        .action = next_action_++,
-        .mode = signal.mode,
-        .menu = signal.menu,
-        .kind = kind,
-        .source = signal.source,
-        .target = signal.target,
-        .weapon = signal.form,
-        .weapon_class = signal.weapon_class,
-        .hit_outcome = signal.hit_outcome,
-        .automatic = signal.automatic,
-        .confirmed_damage = signal.confirmed_damage};
-}
-
-std::optional<Event> SignalTranslator::make_menu_event(const NativeSignal& signal,
-    EventKind kind,
-    std::uint32_t reference) noexcept {
-    if (reference == 0U || signal.mode != Mode::menu || !menu_allows(signal.menu, kind)) {
-        return std::nullopt;
-    }
-    return make_event(signal, kind);
-}
-
-std::optional<Event> SignalTranslator::match_fire(const NativeSignal& fire) noexcept {
+std::optional<Event> SignalTranslator::match_fire(const GameSignal& fire) noexcept {
     const auto projectile_count =
         std::max(1U, static_cast<unsigned int>(fire.projectiles_per_shot));
     auto remaining = projectile_count;
@@ -159,10 +108,10 @@ std::optional<Event> SignalTranslator::match_fire(const NativeSignal& fire) noex
             *free = PendingFire{.signal = fire, .remaining = remaining, .emitted = paired};
         }
     }
-    return paired ? std::optional{make_event(fire, EventKind::shot)} : std::nullopt;
+    return paired ? std::optional{events_.make_event(fire, EventKind::shot)} : std::nullopt;
 }
 
-bool SignalTranslator::repeated_projectile(const NativeSignal& signal) noexcept {
+bool SignalTranslator::repeated_projectile(const GameSignal& signal) noexcept {
     if (signal.projectile == 0U) {
         return false;
     }
@@ -177,7 +126,7 @@ bool SignalTranslator::repeated_projectile(const NativeSignal& signal) noexcept 
     return false;
 }
 
-std::optional<Event> SignalTranslator::match_projectile(const NativeSignal& projectile) noexcept {
+std::optional<Event> SignalTranslator::match_projectile(const GameSignal& projectile) noexcept {
     if (repeated_projectile(projectile)) {
         return std::nullopt;
     }
@@ -190,8 +139,9 @@ std::optional<Event> SignalTranslator::match_projectile(const NativeSignal& proj
     }
     if (oldest != nullptr && *oldest) {
         auto& fire = **oldest;
-        const auto event =
-            fire.emitted ? std::nullopt : std::optional{make_event(fire.signal, EventKind::shot)};
+        const auto event = fire.emitted
+                               ? std::nullopt
+                               : std::optional{events_.make_event(fire.signal, EventKind::shot)};
         fire.emitted = true;
         if (--fire.remaining == 0U) {
             oldest->reset();
@@ -206,132 +156,40 @@ std::optional<Event> SignalTranslator::match_projectile(const NativeSignal& proj
     return std::nullopt;
 }
 
-bool SignalTranslator::repeated_hit(const NativeSignal& signal) noexcept {
-    if (signal.hit_reference == 0U) {
-        return false;
-    }
-    if (std::ranges::any_of(recent_hits_, [&](const HitIdentity& previous) {
-            return previous.reference == signal.hit_reference && previous.source == signal.source &&
-                   previous.target == signal.target && previous.frame == signal.frame &&
-                   previous.explosion == signal.explosion_damage;
-        })) {
-        return true;
-    }
-    recent_hits_[next_hit_identity_] = {.reference = signal.hit_reference,
-        .source = signal.source,
-        .target = signal.target,
-        .frame = signal.frame,
-        .explosion = signal.explosion_damage};
-    next_hit_identity_ = (next_hit_identity_ + 1U) % recent_hits_.size();
-    return false;
-}
-
-bool SignalTranslator::repeated_player_blast(const NativeSignal& signal) noexcept {
-    if (std::ranges::any_of(recent_player_blasts_, [&](const BlastIdentity& previous) {
-            return previous.reference == signal.hit_reference && !expired(previous.at, signal.at);
-        })) {
-        return true;
-    }
-    recent_player_blasts_[next_blast_identity_] = {.at = signal.at,
-        .reference = signal.hit_reference};
-    next_blast_identity_ = (next_blast_identity_ + 1U) % recent_player_blasts_.size();
-    return false;
-}
-
 std::optional<Event> SignalTranslator::translate(const NativeSignal& signal,
     std::uint32_t player) noexcept {
     if (player == 0U || signal.epoch != epoch_) {
         return std::nullopt;
     }
     if (signal.kind == NativeSignalKind::hit_received) {
-        return translate_hit(signal, player);
+        return events_.translate_hit(signal, player);
     }
-    return signal.source == player ? translate_player_action(signal) : std::nullopt;
+    return signal.source == player ? events_.translate_action(signal) : std::nullopt;
 }
 
-std::optional<Event> SignalTranslator::translate_hit(const NativeSignal& signal,
+std::optional<Event> SignalTranslator::translate(const GameSignal& signal,
     std::uint32_t player) noexcept {
-    const bool target_is_player = signal.target == player;
-    const bool incoming = target_is_player && (signal.source != player || signal.explosion_damage);
-    const bool outgoing = signal.source == player && signal.target != 0U && signal.target != player;
-    const bool confirmed_block =
-        incoming && !signal.explosion_damage && signal.hit_outcome == HitOutcome::blocked;
-    if ((!signal.confirmed_damage && !confirmed_block) || !combat_mode(signal.mode) ||
-        (!incoming && !outgoing) || repeated_hit(signal)) {
+    if (player == 0U || signal.epoch != epoch_ || signal.source != player) {
         return std::nullopt;
     }
-    if (!signal.explosion_damage) {
-        return make_event(signal, EventKind::hit);
-    }
-    if (incoming) {
-        return make_event(signal, EventKind::explosion);
-    }
-    if (signal.hit_reference == 0U) {
-        return make_event(signal, EventKind::hit);
-    }
-    return repeated_player_blast(signal)
-               ? std::nullopt
-               : std::optional{make_event(signal, EventKind::explosion_dealt)};
-}
-
-std::optional<Event> SignalTranslator::translate_player_action(
-    const NativeSignal& signal) noexcept {
-    const bool can_attack = combat_mode(signal.mode);
     switch (signal.kind) {
-    case NativeSignalKind::fire_weapon:
-    case NativeSignalKind::projectile_create:
+    case GameSignalKind::fire_weapon:
+    case GameSignalKind::projectile_create:
         return translate_discharge(signal);
-
-    case NativeSignalKind::dry_fire:
-        if (signal.mode == Mode::gameplay && signal.form != 0U &&
-            fallout_gamebryo::is_firearm(signal.weapon_class)) {
-            return make_event(signal, EventKind::dry_fire);
+    case GameSignalKind::misc_stat_change:
+        return events_.translate_stat(signal, stat_kind(signal.detail));
+    case GameSignalKind::terminal_hacked:
+        if (signal.target == 0U || signal.mode != Mode::menu ||
+            !fallout_gamebryo::menu_allows(signal.menu, EventKind::terminal_success)) {
+            return std::nullopt;
         }
-        break;
-    case NativeSignalKind::melee_swing:
-        if (can_attack && (signal.weapon_class == WeaponClass::unarmed ||
-                              signal.weapon_class == WeaponClass::melee)) {
-            return make_event(signal, EventKind::melee_swing);
-        }
-        break;
-    case NativeSignalKind::thrown:
-        if (can_attack && signal.weapon_class == WeaponClass::thrown) {
-            return make_event(signal, EventKind::thrown);
-        }
-        break;
-    case NativeSignalKind::misc_stat_change:
-        if (const auto action = stat_action(signal)) {
-            return make_event(signal, *action);
-        }
-        break;
-    case NativeSignalKind::item_equipped:
-        return make_menu_event(signal, EventKind::equip, signal.form);
-    case NativeSignalKind::lockpick_broken:
-        return make_menu_event(signal, EventKind::break_lockpick, signal.target);
-    case NativeSignalKind::terminal_hacked:
-        return make_menu_event(signal, EventKind::terminal_success, signal.target);
-    case NativeSignalKind::terminal_hack_failed:
-        return make_menu_event(signal, EventKind::terminal_failure, signal.target);
-    case NativeSignalKind::vats_select:
-        if (signal.mode == Mode::vats_selection) {
-            return make_event(signal, EventKind::vats_select);
-        }
-        break;
-    case NativeSignalKind::vats_accept:
-        if (signal.mode == Mode::vats_playback) {
-            auto event = make_event(signal, EventKind::vats_accept);
-            event.mode = Mode::vats_selection;
-            return event;
-        }
-        break;
-    case NativeSignalKind::hit_received:
-        break;
+        return events_.make_event(signal, EventKind::terminal_success);
     }
     return std::nullopt;
 }
 
-std::optional<Event> SignalTranslator::translate_discharge(const NativeSignal& signal) noexcept {
-    const bool firing = signal.kind == NativeSignalKind::fire_weapon;
+std::optional<Event> SignalTranslator::translate_discharge(const GameSignal& signal) noexcept {
+    const bool firing = signal.kind == GameSignalKind::fire_weapon;
     if (!combat_mode(signal.mode) || signal.form == 0U ||
         (firing && !fallout_gamebryo::is_firearm(signal.weapon_class))) {
         return std::nullopt;

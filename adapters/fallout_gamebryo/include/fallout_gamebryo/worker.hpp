@@ -1,10 +1,10 @@
 #pragma once
 
+#include <fallout_gamebryo/diagnostics.hpp>
 #include <fallout_gamebryo/model.hpp>
 #include <fallout_gamebryo/session.hpp>
 #include <fallout_gamebryo/settings.hpp>
 #include <inputnext_adapters/output.hpp>
-#include <inputnext_adapters/output_session.hpp>
 
 #include <condition_variable>
 #include <mutex>
@@ -14,8 +14,7 @@
 namespace fallout_gamebryo {
 struct WorkerCallbacks {
     bool (*foreground)() noexcept {};
-    void (*delivery_changed)(inputnext::adapters::DeliveryDiagnostics) noexcept {};
-    void (*cleanup_incomplete)() noexcept {};
+    LogSink log{};
 };
 
 class EffectWorker final {
@@ -41,6 +40,7 @@ private:
 
     Session session_;
     WorkerCallbacks callbacks_;
+    bool diagnostics_{};
     std::mutex mutex_;
     std::condition_variable cv_;
     bool pending_{};

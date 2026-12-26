@@ -1,3 +1,4 @@
+#include <fallout_gamebryo/diagnostics.hpp>
 #include <fallout_gamebryo/model.hpp>
 #include <fallout_gamebryo/settings.hpp>
 #include <fallout_gamebryo/worker.hpp>
@@ -31,7 +32,8 @@ EffectWorker::EffectWorker(inputnext::adapters::OutputPort& output,
     const Settings& settings,
     WorkerCallbacks callbacks)
     : session_(output, settings),
-      callbacks_(callbacks) {
+      callbacks_(callbacks),
+      diagnostics_(settings.diagnostics) {
 }
 
 EffectWorker::~EffectWorker() {
@@ -100,8 +102,8 @@ void EffectWorker::run() noexcept {
             }
             session_.tick(clock);
             const auto current = session_.diagnostics();
-            if (callbacks_.delivery_changed != nullptr && !same_delivery(previous, current)) {
-                callbacks_.delivery_changed(current);
+            if (callbacks_.log != nullptr && !same_delivery(previous, current)) {
+                log_delivery(callbacks_.log, diagnostics_, current);
             }
             previous = current;
             lock.lock();
@@ -118,8 +120,8 @@ void EffectWorker::run() noexcept {
         }
         std::this_thread::sleep_until(std::min(clock.now() + watchdog, deadline));
     } while (clock.now() < deadline);
-    if (callbacks_.cleanup_incomplete != nullptr) {
-        callbacks_.cleanup_incomplete();
+    if (callbacks_.log != nullptr) {
+        callbacks_.log("output context cleanup remains pending at game exit");
     }
 }
 } // namespace fallout_gamebryo

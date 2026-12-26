@@ -4,8 +4,9 @@
 #include "event_reducer.hpp"
 #include "native_combat.hpp"
 #include "native_game.hpp"
-#include "native_observation.hpp"
+#include <fallout_gamebryo/observation.hpp>
 
+#include <fallout_gamebryo/diagnostics.hpp>
 #include <fallout_gamebryo/model.hpp>
 
 #include <nvse/GameForms.h>
@@ -17,40 +18,12 @@
 #include <chrono>
 #include <cstdint>
 #include <format>
+#include <utility>
 
 namespace fallout_new_vegas {
 namespace {
-using fallout_gamebryo::HitOutcome;
 using fallout_gamebryo::Menu;
 using fallout_gamebryo::Mode;
-
-void log_hit_sample(const ActorHitData& hit,
-    const HitForms& forms,
-    const NativeSignal& signal,
-    std::uint64_t frame,
-    fallout_gamebryo::MonoTime captured_at) noexcept {
-    try {
-        const auto time =
-            std::chrono::duration_cast<std::chrono::milliseconds>(captured_at.time_since_epoch());
-        log(std::format("hit frame={} ms={} source={:08X} target={:08X} weapon={:08X} "
-                        "flags={:08X} hit-location={} health-damage={} limb-damage={} block-dt={} "
-                        "contact={:08X} outcome={}",
-            frame,
-            time.count(),
-            forms.source,
-            forms.target,
-            forms.weapon,
-            hit.flags,
-            hit.hitLocation,
-            hit.healthDmg,
-            hit.limbDmg,
-            hit.blockDTMod,
-            signal.hit_reference,
-            static_cast<std::uint32_t>(signal.hit_outcome)));
-    } catch (...) {
-        log("hit diagnostics could not be formatted");
-    }
-}
 
 void log_registration(const char* name, bool available) noexcept {
     try {
@@ -111,13 +84,13 @@ NativeState::ShotEvents NativeState::register_shot_events(bool rebind) noexcept 
 
 void NativeState::showoff_fire(TESObjectREFR* actor, void* parameters) {
     auto& state = instance();
-    if (!state.accepting_events() || !state.event_sources_.shots.available() || !actor ||
-        actor != current_player() || !state.last_observation_) {
+    if (!state.loop_.accepting_events() || !state.event_sources_.shots.available() || !actor ||
+        actor != current_player() || !state.loop_.capture().last()) {
         return;
     }
     auto* const* forms = static_cast<void* const*>(parameters);
     const auto* weapon = forms ? static_cast<TESObjectWEAP*>(forms[0]) : nullptr;
-    state.enqueue(NativeSignal{.kind = NativeSignalKind::fire_weapon,
+    state.loop_.enqueue(GameSignal{.kind = GameSignalKind::fire_weapon,
         .source = form_id(actor),
         .form = form_id(weapon),
         .weapon_class = classify_weapon(weapon),
@@ -129,7 +102,7 @@ void NativeState::showoff_fire(TESObjectREFR* actor, void* parameters) {
 
 void NativeState::showoff_projectile_create(TESObjectREFR* projectile, void* parameters) {
     auto& state = instance();
-    if (!state.accepting_events() || !state.event_sources_.shots.available() || !projectile ||
+    if (!state.loop_.accepting_events() || !state.event_sources_.shots.available() || !projectile ||
         !parameters) {
         return;
     }
@@ -139,7 +112,7 @@ void NativeState::showoff_projectile_create(TESObjectREFR* projectile, void* par
         return;
     }
     const auto* weapon = static_cast<TESObjectWEAP*>(forms[1]);
-    state.enqueue(NativeSignal{.kind = NativeSignalKind::projectile_create,
+    state.loop_.enqueue(GameSignal{.kind = GameSignalKind::projectile_create,
         .source = form_id(owner),
         .form = form_id(weapon),
         .projectile = form_id(projectile),
@@ -147,28 +120,16 @@ void NativeState::showoff_projectile_create(TESObjectREFR* projectile, void* par
 }
 
 void NativeState::on_dry_fire() noexcept {
-    if (!accepting_events() || !last_observation_ || !last_observation_->focused ||
-        !last_observation_->alive || last_observation_->mode != Mode::gameplay) {
-        return;
-    }
-    const auto* player = current_player();
-    if (!player) {
-        return;
-    }
-    const auto* weapon = player->GetEquippedWeapon();
-    if (form_id(weapon) != last_observation_->weapon.id || !last_observation_->weapon.drawn) {
-        return;
-    }
-    const NativeSignal signal{.kind = NativeSignalKind::dry_fire,
-        .source = form_id(player),
-        .form = form_id(weapon),
-        .weapon_class = last_observation_->weapon.kind};
-    enqueue(signal);
+    loop_.dry_fire([] noexcept {
+        const auto* player = current_player();
+        const auto* weapon = player != nullptr ? player->GetEquippedWeapon() : nullptr;
+        return std::pair{form_id(player), form_id(weapon)};
+    });
 }
 
 void NativeState::game_hit([[maybe_unused]] TESObjectREFR* object, void* parameters) {
     auto& state = instance();
-    if (!state.accepting_events() || !state.event_sources_.hit || !parameters) {
+    if (!state.loop_.accepting_events() || !state.event_sources_.hit || !parameters) {
         return;
     }
     auto* const* arguments = static_cast<void* const*>(parameters);
@@ -197,22 +158,29 @@ void NativeState::game_hit([[maybe_unused]] TESObjectREFR* object, void* paramet
     if (const auto signal = read_hit_signal(*hit_data, forms, incoming)) {
         const auto captured_at = std::chrono::steady_clock::now();
         if (state.settings_.diagnostics) {
-            log_hit_sample(*hit_data, forms, *signal, state.frame_, captured_at);
+            fallout_gamebryo::log_hit_sample(log,
+                *signal,
+                {.weapon = forms.weapon,
+                    .flags = hit_data->flags,
+                    .hit_location = hit_data->hitLocation,
+                    .health_dmg = hit_data->healthDmg,
+                    .limb_dmg = hit_data->limbDmg,
+                    .block_dt_mod = hit_data->blockDTMod},
+                state.loop_.capture().frame(),
+                captured_at);
         }
-        if (signal->confirmed_damage || signal->hit_outcome == HitOutcome::blocked) {
-            state.enqueue(*signal, captured_at);
-        }
+        state.loop_.enqueue(*signal, captured_at);
     }
 }
 
 void NativeState::showoff_misc_stat_change(TESObjectREFR* actor, void* parameters) {
     auto& state = instance();
-    if (!state.accepting_events() || !state.event_sources_.misc_stats || !actor ||
+    if (!state.loop_.accepting_events() || !state.event_sources_.misc_stats || !actor ||
         actor != current_player() || !parameters) {
         return;
     }
     auto* const* values = static_cast<void* const*>(parameters);
-    state.enqueue(NativeSignal{.kind = NativeSignalKind::misc_stat_change,
+    state.loop_.enqueue(GameSignal{.kind = GameSignalKind::misc_stat_change,
         .source = form_id(actor),
         .detail = static_cast<std::uint32_t>(reinterpret_cast<std::uintptr_t>(values[0])),
         .delta = static_cast<std::int32_t>(reinterpret_cast<std::intptr_t>(values[1]))});
@@ -220,7 +188,7 @@ void NativeState::showoff_misc_stat_change(TESObjectREFR* actor, void* parameter
 
 void NativeState::game_equip([[maybe_unused]] TESObjectREFR* object, void* parameters) {
     auto& state = instance();
-    if (!state.accepting_events() || !state.event_sources_.equip || !parameters) {
+    if (!state.loop_.accepting_events() || !state.event_sources_.equip || !parameters) {
         return;
     }
     auto* const* forms = static_cast<void* const*>(parameters);
@@ -229,14 +197,14 @@ void NativeState::game_equip([[maybe_unused]] TESObjectREFR* object, void* param
     if (!actor || !item || actor != current_player()) {
         return;
     }
-    state.enqueue(NativeSignal{.kind = NativeSignalKind::item_equipped,
+    state.loop_.enqueue(NativeSignal{.kind = NativeSignalKind::item_equipped,
         .source = form_id(actor),
         .form = form_id(item)});
 }
 
 void NativeState::game_lockpick_broken([[maybe_unused]] TESObjectREFR* object, void* parameters) {
     auto& state = instance();
-    if (!state.accepting_events() || !state.event_sources_.lockpick_break || !parameters ||
+    if (!state.loop_.accepting_events() || !state.event_sources_.lockpick_break || !parameters ||
         !InterfaceManager::IsMenuVisible(kMenuType_LockPick)) {
         return;
     }
@@ -245,7 +213,7 @@ void NativeState::game_lockpick_broken([[maybe_unused]] TESObjectREFR* object, v
     if (!locked) {
         return;
     }
-    state.enqueue(NativeSignal{.mode = Mode::menu,
+    state.loop_.enqueue(NativeSignal{.mode = Mode::menu,
         .menu = Menu::lockpick,
         .kind = NativeSignalKind::lockpick_broken,
         .source = form_id(current_player()),
@@ -253,19 +221,18 @@ void NativeState::game_lockpick_broken([[maybe_unused]] TESObjectREFR* object, v
 }
 
 void NativeState::game_terminal_hacked([[maybe_unused]] TESObjectREFR* object, void* parameters) {
-    instance().enqueue_terminal_outcome(NativeSignalKind::terminal_hacked, parameters);
+    instance().enqueue_terminal_outcome(true, parameters);
 }
 
 void NativeState::game_terminal_hack_failed([[maybe_unused]] TESObjectREFR* object,
     void* parameters) {
-    instance().enqueue_terminal_outcome(NativeSignalKind::terminal_hack_failed, parameters);
+    instance().enqueue_terminal_outcome(false, parameters);
 }
 
-void NativeState::enqueue_terminal_outcome(NativeSignalKind kind, void* parameters) noexcept {
-    if (!accepting_events()) {
+void NativeState::enqueue_terminal_outcome(bool hacked, void* parameters) noexcept {
+    if (!loop_.accepting_events()) {
         return;
     }
-    const bool hacked = kind == NativeSignalKind::terminal_hacked;
     const bool registered =
         hacked ? event_sources_.terminal_success : event_sources_.terminal_failure;
     if (!registered) {
@@ -274,13 +241,14 @@ void NativeState::enqueue_terminal_outcome(NativeSignalKind kind, void* paramete
     const auto captured_at = std::chrono::steady_clock::now();
     const bool computers_visible = InterfaceManager::IsMenuVisible(kMenuType_Computers);
     const bool hacking_visible = InterfaceManager::IsMenuVisible(kMenuType_Hacking);
-    const bool recent_terminal = recently_in_terminal(last_observation_, captured_at);
+    const bool recent_terminal =
+        fallout_gamebryo::recently_in_terminal(loop_.capture().last(), captured_at);
     if (settings_.diagnostics) {
         try {
             log(std::format("terminal callback {} frame={} computers-menu-visible={} "
                             "hacking-menu-visible={} recent-terminal={} has-arguments={}",
                 hacked ? "hacked" : "lockout",
-                frame_,
+                loop_.capture().frame(),
                 computers_visible,
                 hacking_visible,
                 recent_terminal,
@@ -298,11 +266,22 @@ void NativeState::enqueue_terminal_outcome(NativeSignalKind kind, void* paramete
     if (!terminal || !terminal->baseForm || terminal->baseForm->typeID != kFormType_BGSTerminal) {
         return;
     }
-    enqueue(NativeSignal{.mode = Mode::menu,
-                .menu = Menu::terminal,
-                .kind = kind,
-                .source = form_id(current_player()),
-                .target = form_id(terminal)},
-        captured_at);
+    const auto source = form_id(current_player());
+    const auto target = form_id(terminal);
+    if (hacked) {
+        loop_.enqueue(GameSignal{.mode = Mode::menu,
+                          .menu = Menu::terminal,
+                          .kind = GameSignalKind::terminal_hacked,
+                          .source = source,
+                          .target = target},
+            captured_at);
+    } else {
+        loop_.enqueue(NativeSignal{.mode = Mode::menu,
+                          .menu = Menu::terminal,
+                          .kind = NativeSignalKind::terminal_hack_failed,
+                          .source = source,
+                          .target = target},
+            captured_at);
+    }
 }
 } // namespace fallout_new_vegas

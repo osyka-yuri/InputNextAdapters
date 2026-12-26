@@ -7,6 +7,7 @@
 #include <fallout_gamebryo/model.hpp>
 #include <fallout_gamebryo/session.hpp>
 #include <fallout_gamebryo/settings.hpp>
+#include <fallout_gamebryo/signals.hpp>
 #include <input_next_effects.h>
 #include <inputnext_adapters/body_program.hpp>
 #include <inputnext_adapters/led_policy.hpp>
@@ -30,19 +31,21 @@ using namespace std::chrono_literals;
 using fallout_gamebryo::ConfigStatus;
 using fallout_gamebryo::Event;
 using fallout_gamebryo::EventKind;
+using fallout_gamebryo::HitForms;
 using fallout_gamebryo::HitOutcome;
 using fallout_gamebryo::Mode;
 using fallout_gamebryo::MonoTime;
+using fallout_gamebryo::NativeSignal;
 using fallout_gamebryo::Observation;
 using fallout_gamebryo::PlayerReaction;
 using fallout_gamebryo::Session;
 using fallout_gamebryo::Settings;
 using fallout_gamebryo::WeaponClass;
-using fallout_new_vegas::HitForms;
-using fallout_new_vegas::NativeSignal;
+using fallout_new_vegas::classify_weapon;
 using fallout_new_vegas::read_hit_signal;
 using fallout_new_vegas::read_player_reaction;
 using fallout_new_vegas::SignalTranslator;
+using fallout_new_vegas::WeaponClassificationFacts;
 using inputnext::adapters::TickClock;
 using inputnext::test::output_session::FakeOutput;
 
@@ -58,6 +61,42 @@ constexpr HitForms incoming_melee{.source = npc,
     .target = player,
     .weapon = 0x42U,
     .weapon_class = WeaponClass::melee};
+
+TEST_CASE("New Vegas weapon classification retains special forms and type exceptions",
+    "[new-vegas][native-combat]") {
+    CHECK(classify_weapon(static_cast<const TESObjectWEAP*>(nullptr)) == WeaponClass::none);
+
+    auto weapon = WeaponClassificationFacts{.type = TESObjectWEAP::kWeapType_OneHandPistol,
+        .projectiles = 3U,
+        .weapon_skill = static_cast<std::uint32_t>(eActorVal_Guns)};
+    constexpr std::array<std::uint32_t, 6> heavy_weapon_ids{0x0000433FU,
+        0x001629B6U,
+        0x0000432EU,
+        0x0000432DU,
+        0x000906DAU,
+        0x000E2BFCU};
+    for (const auto id : heavy_weapon_ids) {
+        weapon.form_id = id;
+        CHECK(classify_weapon(weapon) == WeaponClass::heavy);
+    }
+
+    weapon.form_id = 0U;
+    weapon.type = TESObjectWEAP::kWeapType_TwoHandHandle;
+    CHECK(classify_weapon(weapon) == WeaponClass::shotgun);
+    weapon.projectiles = 1U;
+    CHECK(classify_weapon(weapon) == WeaponClass::melee);
+
+    weapon.type = TESObjectWEAP::kWeapType_OneHandThrown;
+    CHECK(classify_weapon(weapon) == WeaponClass::thrown);
+
+    weapon.type = TESObjectWEAP::kWeapType_TwoHandRifle;
+    weapon.weapon_skill = 0U;
+    weapon.projectiles = 2U;
+    CHECK(classify_weapon(weapon) == WeaponClass::rifle);
+
+    weapon.type = 99U;
+    CHECK(classify_weapon(weapon) == WeaponClass::generic_firearm);
+}
 
 struct HitFixture {
     std::max_align_t attacker{};
