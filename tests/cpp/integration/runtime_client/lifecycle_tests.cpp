@@ -21,6 +21,31 @@ TEST_CASE("runtime_client.fixture_reset", "[integration][runtime_client]") {
     }
 }
 
+TEST_CASE("runtime_client.gyro_query_follows_the_optional_core_capability",
+    "[integration][runtime_client]") {
+    const auto& fixtures = get_fixtures();
+    RuntimeClient client;
+    CHECK_FALSE(client.gyro_aim_active());
+    FixtureObserver observer(fixtures[0]);
+    REQUIRE(observer);
+    observer.reset();
+    REQUIRE(client.connect(fixtures[0]));
+    auto& state = observer.state();
+    CHECK_FALSE(client.gyro_aim_active());
+    state.runtime_info_flags = 1U;
+    CHECK(client.gyro_aim_active());
+    state.runtime_info_flags = 2U;
+    CHECK_FALSE(client.gyro_aim_active());
+    state.runtime_info_flags = 1U;
+    state.runtime_info_status = INPUT_NEXT_STATUS_INVALID_ARGUMENT;
+    CHECK_FALSE(client.gyro_aim_active());
+    state.runtime_info_status = INPUT_NEXT_STATUS_UNAVAILABLE;
+    CHECK_FALSE(client.gyro_aim_active());
+    client.disconnect();
+    REQUIRE(client.connect(fixtures[1]));
+    CHECK_FALSE(client.gyro_aim_active());
+}
+
 TEST_CASE("runtime_client.query_missing", "[integration][runtime_client]") {
     const auto& fixtures = get_fixtures();
     REQUIRE(!fixtures[2].empty());

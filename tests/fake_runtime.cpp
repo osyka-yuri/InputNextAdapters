@@ -362,6 +362,34 @@ inputnext_test_get_state() noexcept {
 }
 
 #if FAKE_RUNTIME_KIND != 1
+extern "C" const input_next_core_api_v1* INPUT_NEXT_CORE_CALL input_next_runtime_query_core_api(
+    std::uint32_t requested_abi) noexcept {
+    if (g_state.fixture_id != 1U || requested_abi != INPUT_NEXT_CORE_ABI_VERSION) {
+        return nullptr;
+    }
+    static constexpr input_next_core_api_v1 core{
+        .struct_size = sizeof(input_next_core_api_v1),
+        .abi_version = INPUT_NEXT_CORE_ABI_VERSION,
+        .get_runtime_info = [](input_next_runtime_info_v1* info) noexcept -> input_next_status {
+            if (!info || info->struct_size != sizeof(*info) || info->flags != 0x00010000U) {
+                return INPUT_NEXT_STATUS_INVALID_ARGUMENT;
+            }
+            info->flags = g_state.runtime_info_flags;
+            return g_state.runtime_info_status;
+        },
+        .enumerate_devices = nullptr,
+        .resolve_target = nullptr,
+        .read_latest = [](const input_next_device_target_v1*,
+                           input_next_input_snapshot_v1*) noexcept -> input_next_status {
+            return INPUT_NEXT_STATUS_UNAVAILABLE;
+        },
+        .open_reader = nullptr,
+        .read_events = nullptr,
+        .close_reader = nullptr,
+    };
+    return &core;
+}
+
 extern "C" const input_next_effects_api_v1* INPUT_NEXT_EFFECTS_CALL
 input_next_runtime_query_effects_api(std::uint32_t requested_abi) noexcept {
     ++g_state.query_calls;

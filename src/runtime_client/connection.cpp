@@ -1,5 +1,6 @@
 #include "inputnext_adapters/runtime_client.hpp"
 
+#include <input_next_core.h>
 #include <input_next_effects.h>
 
 #include <Windows.h>
@@ -36,7 +37,8 @@ RuntimeClient::~RuntimeClient() noexcept {
 
 RuntimeClient::RuntimeClient(RuntimeClient&& other) noexcept
     : module_(std::exchange(other.module_, nullptr)),
-      api_(std::exchange(other.api_, input_next_effects_api_v1{})) {
+      api_(std::exchange(other.api_, input_next_effects_api_v1{})),
+      core_(std::exchange(other.core_, input_next_core_api_v1{})) {
 }
 
 RuntimeClient& RuntimeClient::operator=(RuntimeClient&& other) noexcept {
@@ -44,6 +46,7 @@ RuntimeClient& RuntimeClient::operator=(RuntimeClient&& other) noexcept {
         disconnect();
         module_ = std::exchange(other.module_, nullptr);
         api_ = std::exchange(other.api_, input_next_effects_api_v1{});
+        core_ = std::exchange(other.core_, input_next_core_api_v1{});
     }
     return *this;
 }
@@ -85,6 +88,17 @@ ConnectResult RuntimeClient::connect(const std::filesystem::path& path) {
         return {.error = ConnectError::incompatible_api, .native_error = 0};
     }
 
+    static_assert(sizeof(pfn_input_next_runtime_query_core_api) == sizeof(FARPROC));
+    const auto query_core = reinterpret_cast<pfn_input_next_runtime_query_core_api>(
+        GetProcAddress(module.get(), "input_next_runtime_query_core_api"));
+    if (query_core != nullptr) {
+        const auto* const core = query_core(INPUT_NEXT_CORE_ABI_VERSION);
+        if (core && core->struct_size == sizeof(input_next_core_api_v1) &&
+            core->abi_version == INPUT_NEXT_CORE_ABI_VERSION && core->read_latest != nullptr) {
+            core_ = *core;
+        }
+    }
+
     module_ = module.release();
     api_ = *queried_api;
     return {.error = ConnectError::none, .native_error = 0};
@@ -94,6 +108,7 @@ void RuntimeClient::disconnect() noexcept {
     auto* const module = static_cast<HMODULE>(module_);
     module_ = nullptr;
     api_ = {};
+    core_ = {};
 
     if (module != nullptr) {
         FreeLibrary(module);

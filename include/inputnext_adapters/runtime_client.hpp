@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <filesystem>
 
+#include <input_next_core.h>
 #include <input_next_effects.h>
 
 namespace inputnext::adapters {
@@ -41,6 +42,7 @@ public:
     ConnectResult connect(const std::filesystem::path& path);
     void disconnect() noexcept;
     [[nodiscard]] bool connected() const noexcept;
+    [[nodiscard]] bool gyro_aim_active() const noexcept;
 
     input_next_status resolve_target(const input_next_device_selector_v1& selector,
         input_next_device_target_v1& target,
@@ -67,6 +69,7 @@ public:
 private:
     void* module_{};
     input_next_effects_api_v1 api_{};
+    input_next_core_api_v1 core_{};
 };
 
 [[nodiscard]] input_next_effects_request_v1 make_request(

@@ -1,4 +1,5 @@
 EXPORTS
     input_next_runtime_query_effects_api
+    input_next_runtime_query_core_api
     inputnext_test_reset
     inputnext_test_get_state

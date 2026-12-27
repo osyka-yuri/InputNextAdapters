@@ -10,6 +10,8 @@ struct fake_runtime_state {
     std::uint32_t fixture_id;
     std::uint32_t query_calls;
     std::uint32_t last_requested_abi;
+    input_next_status runtime_info_status;
+    std::uint32_t runtime_info_flags;
     input_next_status resolve_status;
     input_next_status open_status;
     input_next_status query_context_status;

@@ -7,6 +7,20 @@
 
 namespace inputnext::adapters {
 
+bool RuntimeClient::gyro_aim_active() const noexcept {
+    if (!connected() || core_.get_runtime_info == nullptr) {
+        return false;
+    }
+    // The pinned Core v1 headers predate this optional request. Older runtimes reject it.
+    constexpr std::uint32_t query_gyro = 0x00010000U;
+    constexpr std::uint32_t gyro_active = 1U;
+    input_next_runtime_info_v1 info{};
+    info.struct_size = sizeof(info);
+    info.flags = query_gyro;
+    return core_.get_runtime_info(&info) == INPUT_NEXT_STATUS_OK &&
+           (info.flags & gyro_active) != 0U;
+}
+
 input_next_status RuntimeClient::resolve_target(const input_next_device_selector_v1& selector,
     input_next_device_target_v1& target,
     input_next_effects_capabilities_v1& capabilities) const noexcept {

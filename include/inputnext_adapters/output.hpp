@@ -46,6 +46,9 @@ public:
 class RuntimeOutput final : public OutputPort {
 public:
     ConnectResult start(const std::filesystem::path& absolute_runtime_path);
+
+    [[nodiscard]] bool gyro_aim_active() const noexcept { return client_.gyro_aim_active(); }
+
     input_next_status resolve_target(const input_next_device_selector_v1& selector,
         input_next_device_target_v1& target,
         input_next_effects_capabilities_v1& capabilities) noexcept override;
