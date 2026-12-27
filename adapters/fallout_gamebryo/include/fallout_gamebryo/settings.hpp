@@ -246,6 +246,7 @@ struct TriggerAdjustment {
 
 struct Settings {
     bool enabled{true};
+    bool allow_keyboard_mouse_with_gamepad{true};
     bool body_enabled{true};
     bool triggers_enabled{true};
     bool menu_effects{true};

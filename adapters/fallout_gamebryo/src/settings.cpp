@@ -49,6 +49,7 @@ constexpr std::array global_keys{
     std::string_view{"HealthWarning"},
     std::string_view{"ActionPointWarning"},
     std::string_view{"RadiationWarning"},
+    std::string_view{"AllowKeyboardMouseWithGamepad"},
 };
 constexpr std::array profile_keys{
     std::string_view{"Enabled"},
@@ -181,6 +182,8 @@ bool assign_global(std::size_t index, std::string_view value, Settings& settings
         return parse_float(value, 0.0F, 1.0F, settings.action_point_warning);
     case 16:
         return parse_float(value, 0.0F, 1.0F, settings.radiation_warning);
+    case 17:
+        return boolean(value, settings.allow_keyboard_mouse_with_gamepad);
     default:
         return false;
     }
@@ -287,7 +290,7 @@ bool global_field_allowed(std::string_view section, std::size_t field) noexcept 
         return field == 8U;
     }
     if (section == "General") {
-        return field == 0U || field == 9U;
+        return field == 0U || field == 9U || field == 17U;
     }
     return section == "Effects" && ((field >= 1U && field <= 7U) || (field >= 10U && field <= 16U));
 }

@@ -5,6 +5,7 @@ add_executable(fallout_gamebryo_tests
     combat_tests.cpp
     game_sample_tests.cpp
     gait_policy_tests.cpp
+    input_tests.cpp
     native_hook_patching_tests.cpp
     observation_tests.cpp
     policy_tests.cpp

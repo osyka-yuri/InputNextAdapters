@@ -9,6 +9,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <memory>
+#include <string>
 #include <string_view>
 
 namespace fallout_gamebryo::tests {
@@ -57,6 +58,108 @@ TEST_CASE("fallout_gamebryo.policy.config_is_bounded_atomic_and_maps_trigger_sid
           ConfigStatus::invalid);
     CHECK(settings.body[static_cast<std::size_t>(BodyEffect::shot_pistol)].enabled ==
           original->body[static_cast<std::size_t>(BodyEffect::shot_pistol)].enabled);
+}
+
+TEST_CASE("AllowKeyboardMouseWithGamepad parses cleanly and preserves error line numbers",
+    "[fallout-gamebryo][config]") {
+    const auto settings = std::make_unique<Settings>();
+    ConfigError error{};
+
+    REQUIRE(parse_config("[General]\nEnabled=true\n", *settings, &error) == ConfigStatus::loaded);
+    CHECK(settings->allow_keyboard_mouse_with_gamepad);
+
+    REQUIRE(parse_config("[General]\r\nAllowKeyboardMouseWithGamepad=false\r\nEnabled=true\r\n",
+                *settings,
+                &error) == ConfigStatus::loaded);
+    CHECK_FALSE(settings->allow_keyboard_mouse_with_gamepad);
+
+    REQUIRE(parse_config("[General]\nAllowKeyboardMouseWithGamepad=1\nEnabled=true\n",
+                *settings,
+                &error) == ConfigStatus::loaded);
+    CHECK(settings->allow_keyboard_mouse_with_gamepad);
+
+    REQUIRE(parse_config("[General]\nAllowKeyboardMouseWithGamepad=0\nEnabled=true\n",
+                *settings,
+                &error) == ConfigStatus::loaded);
+    CHECK_FALSE(settings->allow_keyboard_mouse_with_gamepad);
+
+    REQUIRE(parse_config("[General]\nAllowKeyboardMouseWithGamepad=true\nEnabled=true\n",
+                *settings,
+                &error) == ConfigStatus::loaded);
+    CHECK(settings->allow_keyboard_mouse_with_gamepad);
+
+    CHECK(parse_config("[Effects]\nAllowKeyboardMouseWithGamepad=false\n", *settings, &error) ==
+          ConfigStatus::invalid);
+    CHECK(error.line == 2U);
+    CHECK(error.message == "unknown section or setting");
+
+    CHECK(parse_config("[General]\nAllowKeyboardMouseWithGamepad=maybe\n", *settings, &error) ==
+          ConfigStatus::invalid);
+    CHECK(error.line == 2U);
+    CHECK(error.message == "setting value is outside its supported range");
+
+    CHECK(
+        parse_config(
+            "[General]\nAllowKeyboardMouseWithGamepad=true\nAllowKeyboardMouseWithGamepad=false\n",
+            *settings,
+            &error) == ConfigStatus::invalid);
+    CHECK(error.line == 3U);
+    CHECK(error.message == "duplicate setting");
+
+    CHECK(parse_config("[General]\nAllowKeyboardMouseWithGamepad=false\nControllerSlot=9\n",
+              *settings,
+              &error) == ConfigStatus::invalid);
+    CHECK(error.line == 3U);
+
+    CHECK(parse_config("AllowKeyboardMouseWithGamepad=false\n", *settings, &error) ==
+          ConfigStatus::loaded);
+    CHECK_FALSE(settings->allow_keyboard_mouse_with_gamepad);
+
+    CHECK(parse_config("AllowKeyboardMouseWithGamepad=true", *settings, &error) ==
+          ConfigStatus::loaded);
+    CHECK(settings->allow_keyboard_mouse_with_gamepad);
+
+    CHECK(parse_config("[General]\nAllowKeyboardMouseWithGamepad=\n", *settings, &error) ==
+          ConfigStatus::invalid);
+    CHECK(error.line == 2U);
+    CHECK(error.message == "empty key or value");
+
+    CHECK(parse_config("[General]\nBrokenLine\n", *settings, &error) == ConfigStatus::invalid);
+    CHECK(error.line == 2U);
+
+    CHECK(parse_config("[Effects]\nCriticalEnter=0.40\nCriticalExit=0.30\n", *settings, &error) ==
+          ConfigStatus::invalid);
+
+    // A consumed final line without a trailing newline must preserve the EOF line number.
+    CHECK(parse_config("[Effects]\nCriticalEnter=0.40\nCriticalExit=0.30\n[General]\n"
+                       "AllowKeyboardMouseWithGamepad=true",
+              *settings,
+              &error) == ConfigStatus::invalid);
+    CHECK(error.line == 5U);
+
+    // Invalid parses leave settings untouched; valid parses clear stale error details.
+    settings->allow_keyboard_mouse_with_gamepad = false;
+    settings->body_scale = 0.75F;
+    CHECK(parse_config("[General]\nAllowKeyboardMouseWithGamepad=true\n[Effects]\nBodyScale=nan\n",
+              *settings,
+              &error) == ConfigStatus::invalid);
+    CHECK_FALSE(settings->allow_keyboard_mouse_with_gamepad);
+    CHECK(settings->body_scale == 0.75F);
+    REQUIRE(
+        parse_config("[LED]\nStealthEnabled=false\n", *settings, &error) == ConfigStatus::loaded);
+    CHECK_FALSE(settings->led.stealth_enabled);
+    CHECK(error.line == 0U);
+    CHECK(error.message.empty());
+    CHECK(parse_config("[General]\nEnabled=true\n", *settings, nullptr) == ConfigStatus::loaded);
+
+    const std::string oversized(static_cast<std::size_t>((16U * 1024U) + 1U), ';');
+    CHECK(parse_config(oversized, *settings, &error) == ConfigStatus::invalid);
+
+    CHECK(parse_config("[General]\nAllowKeyboardMouseWithGamepad=false\nTypo=1\n",
+              *settings,
+              &error) == ConfigStatus::invalid);
+    CHECK(error.line == 3U);
+    CHECK(settings->allow_keyboard_mouse_with_gamepad);
 }
 
 TEST_CASE("fallout_gamebryo.policy.audio_overlay_ignores_zero_and_other_game_profiles",
