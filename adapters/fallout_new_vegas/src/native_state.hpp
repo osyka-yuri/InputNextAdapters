@@ -4,6 +4,7 @@
 #include "nvse_sdk.hpp"
 
 #include <fallout_gamebryo/game_loop.hpp>
+#include <fallout_gamebryo/input.hpp>
 #include <fallout_gamebryo/settings.hpp>
 #include <fallout_gamebryo/worker.hpp>
 #include <inputnext_adapters/output.hpp>
@@ -16,6 +17,8 @@ public:
     static NativeState& instance() noexcept;
 
     [[nodiscard]] bool load(const NVSEInterface& nvse) noexcept;
+    void on_input_update(const void* globals) noexcept;
+    [[nodiscard]] bool use_mouse_look() const noexcept;
     void on_dry_fire() noexcept;
 
 private:
@@ -65,6 +68,8 @@ private:
     std::unique_ptr<fallout_gamebryo::EffectWorker> worker_;
     EventSources event_sources_;
     fallout_gamebryo::GameLoop<SignalTranslator> loop_;
+    fallout_gamebryo::InputRoute input_route_{};
     bool hooks_attempted_{};
+    bool prompt_skip_logged_{};
 };
 } // namespace fallout_new_vegas

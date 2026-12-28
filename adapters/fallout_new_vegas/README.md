@@ -5,13 +5,32 @@ Controller feedback for Fallout New Vegas `1.4.0.525` on Windows x86. The plugin
 ## Installation
 
 1. Install [xNVSE 6.4.9](https://github.com/xNVSE/NVSE/releases/tag/6.4.9) and [ShowOff 1.84](https://github.com/Demorome/ShowOff-NVSE/releases/tag/1.84) in the game directory.
-2. Copy the x86 XInput bundle's `xinput1_3.dll`, `xinput1_4.dll`, `xinput9_1_0.dll`, `inputnext_runtime.dll`, `GameInputRedist.dll`, and `GameInputRawInputProxy.exe` beside `FalloutNV.exe`. Start the game through xNVSE and check the controller's buttons and sticks.
+2. Copy the x86 XInput bundle's `xinput1_3.dll`, `xinput1_4.dll`, `xinput9_1_0.dll`, `inputnext_runtime.dll`, `GameInputRedist.dll`, `GameInputRawInputProxy.exe`, and `inputnext-delivery.exe` beside `FalloutNV.exe`. Start the game through xNVSE and check the controller's buttons and sticks.
 3. Close the game. Extract the adapter archive to the game directory. `InputNextFalloutNewVegas.dll` and its INI belong in `Data/NVSE/Plugins`. Select one effect plugin for the same controller slot. Move the legacy `xnext_falloutnv_adapter.dll` out of that folder if it is installed.
 4. Restart the game. `InputNextFalloutNewVegas.log` reports configuration errors, runtime ABI checks, and event registration. Enable `Diagnostics` under `[Logging]` for delivery and game-signal details.
 
 For the Steam PCR edition (`Fallout New Vegas enplczru`), launch `nvse_loader.exe -appid 22490` from the game directory.
 
 Edit `InputNextFalloutNewVegas.ini` with the game closed. Set `ControllerSlot` to the slot used by your controller. `BodyScale` and `TriggerScale` adjust the two output types independently. Match `[Controls] AttackTrigger` and `AimTrigger` to your bindings if you remap them. Use `none` for actions assigned to a button or keyboard. The reference INI has an editable section for every body and trigger profile.
+
+## Touchpad and gyro aiming
+
+Use a matching x86 InputNext bundle with USB DualSense Edge support and the Core v1 gyro query. By default, a mechanical click on the left sends Back (Wait) and a click on the right sends Start (Pause). A click with no usable finger position sends Back. If Steam Input replaces the physical controller, disable Steam Input for this game.
+
+Keep `AllowKeyboardMouseWithGamepad=true` in `[General]` (the default). To aim while holding L2 at least halfway, add this section to `inputnext.toml` beside `FalloutNV.exe` and keep your existing effect settings.
+
+```toml
+[input.gyro]
+enabled = true
+activation = "left_trigger"
+threshold = 0.5
+```
+
+InputNext sends relative mouse motion while the game has focus. During gyro aim the camera reads that motion without changing gamepad mode. The right stick takes priority outside its deadzone. Releasing L2 can leave one buffered mouse movement. Walking with the left stick continues through that poll. A fresh key press, click or wheel movement can change the input mode.
+
+At xNVSE DeferredInit the plugin checks the regular input update call (`0x0086F39E`), the camera device check (`0x009455A7`) and the corresponding engine code. A mismatch skips both input hooks and leaves feedback available. The log reports the result. Set `AllowKeyboardMouseWithGamepad=false` when another mod manages device switching or you want the game's original input behavior. Controller activity can otherwise re-enable a controller disabled in game settings.
+
+## Controller feedback
 
 Set `GaitCues=true` to enable quiet pulses for walking, running, and moving while crouched outside combat. A pulse requires three consecutive ground movements in the same cell and gait. The filter allows up to 924 game units per second, three times the default run speed. Successive samples must agree within a factor of three in speed and 60 degrees in direction. The 620 ms cooldown continues through brief movement dropouts, combat, and airborne periods. Opening a menu, loading a save, or changing the player clears it. Turn off `[Body.OrdinaryStep]` and `[Body.RunStep]` to keep just the crouch movement pulses. `[Body.Progress] Enabled=true` enables progression cues.
 

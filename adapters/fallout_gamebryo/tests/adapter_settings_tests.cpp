@@ -51,6 +51,7 @@ TEST_CASE("The " INPUTNEXT_FALLOUT_INI_NAME
         CAPTURE(section);
         CHECK(declares_section(text, section));
     }
+    CHECK(text.contains("AllowKeyboardMouseWithGamepad=true"));
     CHECK(reference->enabled == defaults->enabled);
     CHECK(reference->controller_slot == defaults->controller_slot);
     CHECK(reference->attack_trigger == defaults->attack_trigger);
@@ -87,6 +88,7 @@ TEST_CASE("The " INPUTNEXT_FALLOUT_INI_NAME
     }
 
     const auto active = std::make_unique<Settings>();
+    active->allow_keyboard_mouse_with_gamepad = false;
     REQUIRE(fallout_gamebryo::read_config(directory / INPUTNEXT_FALLOUT_INI_NAME ".ini", *active) ==
             ConfigStatus::loaded);
     CHECK(active->enabled == reference->enabled);
@@ -100,6 +102,9 @@ TEST_CASE("The " INPUTNEXT_FALLOUT_INI_NAME
     CHECK(active->led.health_enabled == reference->led.health_enabled);
     CHECK(active->led.stealth_enabled == reference->led.stealth_enabled);
     CHECK(active->led.radiation_enabled == reference->led.radiation_enabled);
+    CHECK(
+        active->allow_keyboard_mouse_with_gamepad == reference->allow_keyboard_mouse_with_gamepad);
+    CHECK(active->allow_keyboard_mouse_with_gamepad);
     REQUIRE(fallout_gamebryo::parse_config("[LED]\nStealthEnabled=false\n", *active) ==
             ConfigStatus::loaded);
     CHECK_FALSE(active->led.stealth_enabled);

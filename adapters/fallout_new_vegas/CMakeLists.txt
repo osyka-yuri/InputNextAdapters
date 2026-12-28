@@ -47,6 +47,7 @@ add_library(InputNextFalloutNewVegas SHARED
     src/dry_fire_hook.cpp
     src/native_events.cpp
     src/native_game.cpp
+    src/native_input.cpp
     src/native_state.cpp
     src/plugin.cpp
     src/sdk_bindings.cpp
@@ -80,6 +81,7 @@ if(INPUTNEXT_FALLOUT_NEW_VEGAS_BUILD_TESTS)
     include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/InputNextCatch2.cmake")
     add_executable(fallout_new_vegas_native_tests
         ../fallout_gamebryo/tests/adapter_settings_tests.cpp
+        tests/native_input_tests.cpp
         tests/native_combat_tests.cpp
         tests/native_event_reducer_tests.cpp
         tests/native_frame_tests.cpp
@@ -118,7 +120,7 @@ if(INPUTNEXT_FALLOUT_NEW_VEGAS_BUILD_TESTS)
     add_dependencies(fallout_new_vegas_load_tests InputNextFalloutNewVegas fallout_new_vegas_test_runtime)
     foreach(mode IN ITEMS valid-runtime missing-runtime partial-events partial-terminal-events
         missing-event-manager
-        invalid-ini unreadable-ini invalid-audio-bank unreadable-audio-bank wrong-game-audio-bank disabled-audio-bank)
+        disabled-plugin disabled-input invalid-ini unreadable-ini invalid-audio-bank unreadable-audio-bank wrong-game-audio-bank disabled-audio-bank)
         add_test(NAME "fallout_new_vegas.load.${mode}" COMMAND fallout_new_vegas_load_tests
             "$<TARGET_FILE:InputNextFalloutNewVegas>" "$<TARGET_FILE:fallout_new_vegas_test_runtime>"
             "${fallout_new_vegas_fixture}/${mode}" "${mode}"

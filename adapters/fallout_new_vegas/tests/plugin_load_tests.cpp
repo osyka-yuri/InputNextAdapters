@@ -165,6 +165,14 @@ SettingsFixture prepare_settings(const std::filesystem::path& plugins,
     const std::filesystem::path& other_game_bank) {
     const auto ini = plugins / "InputNextFalloutNewVegas.ini";
     const auto bank = plugins / "InputNextFalloutNewVegas.audiohaptics";
+    if (mode == "disabled-plugin") {
+        write_fixture(ini, "[General]\nEnabled=false\nAllowKeyboardMouseWithGamepad=true\n");
+        return {.valid = false, .diagnostic = "plugin disabled by configuration"};
+    }
+    if (mode == "disabled-input") {
+        write_fixture(ini, "[General]\nAllowKeyboardMouseWithGamepad=false\n");
+        return {};
+    }
     if (mode == "invalid-ini") {
         write_fixture(ini, "[General]\nEnabled=true\n[Effects]\nBodyScale=nan\n");
         return {.valid = false,
@@ -348,6 +356,10 @@ int main(int argc, const char* const* argv) {
                     (initialized && host.event_manager_available ? expected_events.size() : 0U),
             "Only compatible settings and runtime may register each event once");
 
+        constexpr std::string_view input_skipped = "input hooks skipped";
+        constexpr std::string_view input_disabled = "alongside gamepad disabled by configuration";
+        require(!startup_log.contains(input_skipped) && !startup_log.contains(input_disabled),
+            "Input installation must wait for DeferredInit");
         constexpr std::string_view hook_unavailable = "dry-fire feedback unavailable";
         require(!startup_log.contains(hook_unavailable) &&
                     !startup_log.contains("native dry-fire source ready"),
@@ -359,6 +371,13 @@ int main(int argc, const char* const* argv) {
                     deferred_log.find(hook_unavailable) == deferred_log.rfind(hook_unavailable) &&
                     !deferred_log.contains("native dry-fire source ready"),
             "DeferredInit must try the hook once after validation and reject the fixture image");
+
+        require(deferred_log.contains(input_skipped) == (initialized && mode != "disabled-input") &&
+                    deferred_log.find(input_skipped) == deferred_log.rfind(input_skipped) &&
+                    deferred_log.contains(input_disabled) ==
+                        (initialized && mode == "disabled-input") &&
+                    !deferred_log.contains("with gyro aim active"),
+            "Deferred input hooks must respect settings and reject the fixture once");
 
         if (host.reject_projectile) {
             verify_partial_registration(log_path, log_offset);

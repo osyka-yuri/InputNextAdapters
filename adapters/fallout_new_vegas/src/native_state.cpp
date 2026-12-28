@@ -3,6 +3,7 @@
 #include "diagnostics.hpp"
 #include "dry_fire_hook.hpp"
 #include "native_game.hpp"
+#include "native_input.hpp"
 #include "stealth_detection.hpp"
 
 #include <fallout_gamebryo/native_runtime.hpp>
@@ -65,14 +66,21 @@ void NativeState::receive_message(NVSEMessagingInterface::Message* message) noex
         if (loop_.active() && !hooks_attempted_) {
             hooks_attempted_ = true;
             install_dry_fire_hook();
+            if (settings_.allow_keyboard_mouse_with_gamepad) {
+                install_input_hooks();
+            } else {
+                log("keyboard and mouse input alongside gamepad disabled by configuration");
+            }
         }
         break;
     case NVSEMessagingInterface::kMessage_PreLoadGame:
     case NVSEMessagingInterface::kMessage_ExitToMainMenu:
+        input_route_ = {};
         loop_.request_invalidation();
         break;
     case NVSEMessagingInterface::kMessage_NewGame:
     case NVSEMessagingInterface::kMessage_PostLoadGame:
+        input_route_ = {};
         loop_.request_invalidation();
         if (loop_.active() && events_) {
             event_sources_.shots = register_shot_events(true);
