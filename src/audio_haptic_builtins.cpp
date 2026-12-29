@@ -17,6 +17,8 @@ AudioHapticBankResult builtin_audio_haptic_bank(AudioHapticGame game) {
         return parse_audio_haptic_bank(std::as_bytes(std::span{detail::oblivion_bank}));
     case AudioHapticGame::fallout_new_vegas:
         return parse_audio_haptic_bank(std::as_bytes(std::span{detail::fallout_new_vegas_bank}));
+    case AudioHapticGame::fallout3:
+        return parse_audio_haptic_bank(std::as_bytes(std::span{detail::fallout3_bank}));
     }
     return {.status = AudioHapticBankStatus::invalid, .bank = {}};
 }

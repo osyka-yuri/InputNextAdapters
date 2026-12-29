@@ -10,6 +10,7 @@ pub enum Game {
     Fallout4,
     Oblivion,
     FalloutNewVegas,
+    Fallout3,
 }
 
 impl Game {
@@ -21,6 +22,7 @@ impl Game {
             Self::Fallout4 => 3,
             Self::Oblivion => 4,
             Self::FalloutNewVegas => 5,
+            Self::Fallout3 => 6,
         }
     }
 
@@ -29,7 +31,7 @@ impl Game {
         match self {
             Self::Fallout4 => "Fallout4 - Sounds.ba2",
             Self::Oblivion => "Oblivion - Sounds.bsa",
-            Self::FalloutNewVegas => "Fallout - Sound.bsa",
+            Self::FalloutNewVegas | Self::Fallout3 => "Fallout - Sound.bsa",
             Self::SkyrimSe | Self::SkyrimLe => "Skyrim - Sounds.bsa",
         }
     }
@@ -43,6 +45,7 @@ impl Display for Game {
             Self::Fallout4 => "fallout4",
             Self::Oblivion => "oblivion",
             Self::FalloutNewVegas => "fallout-new-vegas",
+            Self::Fallout3 => "fallout3",
         })
     }
 }
@@ -57,8 +60,9 @@ impl FromStr for Game {
             "fallout4" => Ok(Self::Fallout4),
             "oblivion" => Ok(Self::Oblivion),
             "fallout-new-vegas" => Ok(Self::FalloutNewVegas),
+            "fallout3" => Ok(Self::Fallout3),
             _ => Err(format!(
-                "unknown game '{value}' (expected skyrim-se, skyrim-le, fallout4, oblivion, or fallout-new-vegas)"
+                "unknown game '{value}' (expected skyrim-se, skyrim-le, fallout4, oblivion, fallout-new-vegas, or fallout3)"
             )),
         }
     }
@@ -85,5 +89,13 @@ mod tests {
         assert_eq!(Game::FalloutNewVegas.to_string(), "fallout-new-vegas");
         assert_eq!(Game::FalloutNewVegas.tag(), 5);
         assert_eq!(Game::FalloutNewVegas.archive_name(), "Fallout - Sound.bsa");
+    }
+
+    #[test]
+    fn fallout3_has_stable_tag_and_default_archive_name() {
+        assert_eq!("fallout3".parse::<Game>(), Ok(Game::Fallout3));
+        assert_eq!(Game::Fallout3.to_string(), "fallout3");
+        assert_eq!(Game::Fallout3.tag(), 6);
+        assert_eq!(Game::Fallout3.archive_name(), "Fallout - Sound.bsa");
     }
 }

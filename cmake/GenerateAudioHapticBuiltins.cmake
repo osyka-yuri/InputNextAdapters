@@ -38,7 +38,7 @@ function(_inputnext_append_builtin_bank output_variable symbol input_file)
     set(${output_variable} "${_bank_source}" PARENT_SCOPE)
 endfunction()
 
-foreach(_required INPUT_SKYRIM_SE INPUT_SKYRIM_LE INPUT_FALLOUT4 INPUT_OBLIVION INPUT_FALLOUT_NEW_VEGAS)
+foreach(_required INPUT_SKYRIM_SE INPUT_SKYRIM_LE INPUT_FALLOUT4 INPUT_OBLIVION INPUT_FALLOUT_NEW_VEGAS INPUT_FALLOUT3)
     if(NOT DEFINED ${_required} OR "${${_required}}" STREQUAL "")
         message(FATAL_ERROR "${_required} must name a source audio haptic bank.")
     endif()
@@ -49,6 +49,7 @@ _inputnext_append_builtin_bank(_skyrim_le_source skyrim_le "${INPUT_SKYRIM_LE}")
 _inputnext_append_builtin_bank(_fallout4_source fallout4 "${INPUT_FALLOUT4}")
 _inputnext_append_builtin_bank(_oblivion_source oblivion "${INPUT_OBLIVION}")
 _inputnext_append_builtin_bank(_fallout_new_vegas_source fallout_new_vegas "${INPUT_FALLOUT_NEW_VEGAS}")
+_inputnext_append_builtin_bank(_fallout3_source fallout3 "${INPUT_FALLOUT3}")
 
 string(CONCAT _generated_source
     "// Generated from the checked-in audio haptic banks. Do not edit.\n"
@@ -60,7 +61,8 @@ string(CONCAT _generated_source
     "${_skyrim_le_source}\n"
     "${_fallout4_source}\n"
     "${_oblivion_source}\n"
-    "${_fallout_new_vegas_source}"
+    "${_fallout_new_vegas_source}\n"
+    "${_fallout3_source}"
     "} // namespace inputnext::adapters::detail\n"
 )
 get_filename_component(_output_directory "${OUTPUT_FILE}" DIRECTORY)

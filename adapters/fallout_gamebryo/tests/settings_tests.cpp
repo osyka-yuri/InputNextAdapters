@@ -1,3 +1,4 @@
+#include <catch2/catch_message.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <fallout_gamebryo/model.hpp>
@@ -7,6 +8,7 @@
 #include <inputnext_adapters/audio_haptics.hpp>
 
 #include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <string>
@@ -164,36 +166,43 @@ TEST_CASE("AllowKeyboardMouseWithGamepad parses cleanly and preserves error line
 
 TEST_CASE("fallout_gamebryo.policy.audio_overlay_ignores_zero_and_other_game_profiles",
     "[fallout-gamebryo][audio]") {
-    Settings settings{};
-    inputnext::adapters::AudioHapticBank bank{.game = AudioHapticGame::fallout_new_vegas,
-        .entries = {{.section = "Body.ShotPistol", .profile = audio_profile()}}};
-    CHECK(bind_audio_haptics(bank, settings, AudioHapticGame::fallout_new_vegas) == 1U);
-    const auto& audio_haptic =
-        settings.body[static_cast<std::size_t>(BodyEffect::shot_pistol)].audio_haptic;
-    REQUIRE(audio_haptic.has_value());
-    CHECK(audio_haptic.value_or(AudioHapticProfile{}).frequency == 95.0F);
+    for (const auto game : {AudioHapticGame::fallout_new_vegas, AudioHapticGame::fallout3}) {
+        CAPTURE(static_cast<std::uint32_t>(game));
+        const auto other = game == AudioHapticGame::fallout3 ? AudioHapticGame::fallout_new_vegas
+                                                             : AudioHapticGame::fallout3;
+        Settings settings{};
+        inputnext::adapters::AudioHapticBank bank{.game = game,
+            .entries = {{.section = "Body.ShotPistol", .profile = audio_profile()}}};
+        CHECK(bind_audio_haptics(bank, settings, game) == 1U);
+        const auto& audio_haptic =
+            settings.body[static_cast<std::size_t>(BodyEffect::shot_pistol)].audio_haptic;
+        REQUIRE(audio_haptic.has_value());
+        CHECK(audio_haptic.value_or(AudioHapticProfile{}).frequency == 95.0F);
 
-    auto other_game = bank;
-    other_game.game = AudioHapticGame::fallout4;
-    CHECK(bind_audio_haptics(other_game, settings, AudioHapticGame::fallout_new_vegas) == 0U);
-    CHECK_FALSE(settings.body[static_cast<std::size_t>(BodyEffect::shot_pistol)].audio_haptic);
+        auto other_game = bank;
+        other_game.game = other;
+        CHECK(bind_audio_haptics(other_game, settings, game) == 0U);
+        CHECK_FALSE(settings.body[static_cast<std::size_t>(BodyEffect::shot_pistol)].audio_haptic);
 
-    bank.entries[0].profile.envelope = AudioHapticEnvelope{.enabled = true};
-    CHECK(bind_audio_haptics(bank, settings, AudioHapticGame::fallout_new_vegas) == 0U);
-    CHECK_FALSE(settings.body[static_cast<std::size_t>(BodyEffect::shot_pistol)].audio_haptic);
+        bank.entries[0].profile.envelope = AudioHapticEnvelope{.enabled = true};
+        CHECK(bind_audio_haptics(bank, settings, game) == 0U);
+        CHECK_FALSE(settings.body[static_cast<std::size_t>(BodyEffect::shot_pistol)].audio_haptic);
+    }
 }
 
 TEST_CASE("fallout_gamebryo.policy.loads_only_the_requested_games_builtin_audio_bank",
     "[fallout-gamebryo][audio]") {
-    Settings settings{};
     const std::filesystem::path missing_config{"missing-inputnext-fallout-gamebryo/Input.ini"};
-    const auto loaded =
-        load_audio_haptics(missing_config, settings, AudioHapticGame::fallout_new_vegas);
-    CHECK(loaded.override_status == AudioHapticOverrideStatus::not_found);
-    CHECK(loaded.loaded_profiles == 25U);
-    CHECK(
-        settings.body[static_cast<std::size_t>(BodyEffect::shot_pistol)].audio_haptic.has_value());
-    CHECK_FALSE(
-        settings.body[static_cast<std::size_t>(BodyEffect::shot_generic)].audio_haptic.has_value());
+    for (const auto game : {AudioHapticGame::fallout_new_vegas, AudioHapticGame::fallout3}) {
+        CAPTURE(static_cast<std::uint32_t>(game));
+        Settings settings{};
+        const auto loaded = load_audio_haptics(missing_config, settings, game);
+        CHECK(loaded.override_status == AudioHapticOverrideStatus::not_found);
+        CHECK(loaded.loaded_profiles == 25U);
+        CHECK(settings.body[static_cast<std::size_t>(BodyEffect::shot_pistol)]
+                .audio_haptic.has_value());
+        CHECK_FALSE(settings.body[static_cast<std::size_t>(BodyEffect::shot_generic)]
+                .audio_haptic.has_value());
+    }
 }
 } // namespace fallout_gamebryo::tests

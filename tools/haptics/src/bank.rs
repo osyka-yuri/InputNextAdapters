@@ -159,6 +159,7 @@ pub fn decode(bytes: &[u8]) -> Result<Bank> {
         3 => Game::Fallout4,
         4 => Game::Oblivion,
         5 => Game::FalloutNewVegas,
+        6 => Game::Fallout3,
         _ => anyhow::bail!("invalid game tag {tag}"),
     };
     let count = read_u32(bytes, 12)? as usize;
@@ -339,6 +340,22 @@ mod tests {
         );
         let decoded = decode(&bytes).expect("New Vegas bank decodes");
         assert_eq!(decoded.game, Game::FalloutNewVegas);
+        assert_eq!(decoded.profiles[0].section, "Body.ShotRifle");
+    }
+
+    #[test]
+    fn fallout3_game_tag_round_trips_in_the_shared_v1_bank() {
+        let bank = Bank {
+            game: Game::Fallout3,
+            profiles: vec![profile("Body.ShotRifle")],
+        };
+        let bytes = encode(&bank).expect("Fallout 3 bank encodes");
+        assert_eq!(
+            u32::from_le_bytes(bytes[8..12].try_into().expect("game tag")),
+            6
+        );
+        let decoded = decode(&bytes).expect("Fallout 3 bank decodes");
+        assert_eq!(decoded.game, Game::Fallout3);
         assert_eq!(decoded.profiles[0].section, "Body.ShotRifle");
     }
 

@@ -1,0 +1,1032 @@
+{
+  "version": 1,
+  "game": "fallout3",
+  "manifest": "tools/haptics/manifests/fallout3.json",
+  "ffmpeg": "FFmpeg 9.1-essentials_build",
+  "bank_profiles": 25,
+  "bank_sha256": "fd2f36f136249f8c87c9c5539f268f16c809edcbbc0c73310897e38f29dd51ea",
+  "dsp": {
+    "sample_rate_hz": 16000,
+    "onset_detection": "5 ms RMS windows with 2 ms hop; first window reaching max(7% of search-window peak, 0.0005); per-profile onset_search_ms defaults to 120 ms and is capped at 2000 ms",
+    "alignment": "crop each onset-aligned cue window at its authored duration; zero-pad a short source window; never time-scale a complete audio tail",
+    "filter": "offline one-pole low-pass at 700 Hz; lower band is the low-pass output and upper band is the residual",
+    "rms_window_ms": 8,
+    "knot_count": 32,
+    "normalization": "average at most 4 sorted source variants after onset alignment, apply authored mix to the secondary band, jointly scale both bands so peak paired sum is 0.88, force both channel endpoints to zero",
+    "maximum_variants_per_profile": 4,
+    "source_timing": "real source samples drive onset and temporal envelopes; authored frequencies are controller carriers, not acoustic measurements"
+  },
+  "coverage": [
+    {
+      "section": "Body.ShotPistol",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/wpn/pistol_10mm/fire/wpn_pistol10mm_fire_2d.wav",
+        "sound/fx/wpn/pistol22/fire/wpn_pistol22_fire_2d.wav",
+        "sound/fx/wpn/pistol32/fire/wpn_pistol32_fire_2d.wav",
+        "sound/fx/wpn/pistol44magnum/fire/wpn_pistol_44magnum_fire_2d.wav"
+      ],
+      "selected_variants": 4,
+      "decoded_variants": 4,
+      "duration_ms": 90,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        82.0,
+        128.0
+      ],
+      "style": "recoil",
+      "mix": 0.28,
+      "sources": [
+        {
+          "path": "sound/fx/wpn/pistol22/fire/wpn_pistol22_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 152864,
+          "sha256": "126491ddd9cf9702ec19714e19857d6d1467216012bff2fb6ac3412a428cb658",
+          "decoded": true,
+          "onset_ms": 4.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/pistol32/fire/wpn_pistol32_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 279308,
+          "sha256": "f106bc1ef4bdf454e635f1f017a091346b016fb834958aefbf36c2cdad050474",
+          "decoded": true,
+          "onset_ms": 26.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/pistol44magnum/fire/wpn_pistol_44magnum_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 189980,
+          "sha256": "64dcaed933944d9215192e67dd7fb3c751c77850db5dad53c511267c5ed3cf66",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/pistol_10mm/fire/wpn_pistol10mm_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 153116,
+          "sha256": "580d5a4e6467c38bdfc5e95b955e55bfb3aa5e611de8a4ff090a99021d24a7bf",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.ShotRifle",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/wpn/rifleassault/fire/wpn_rifleassault_fire_2d.wav",
+        "sound/fx/wpn/rifleassaultg3/fire/wpn_rifleassaultg3_fire_2d.wav",
+        "sound/fx/wpn/riflehunting/fire/wpn_riflehunting_fire_2d.wav",
+        "sound/fx/wpn/riflesniper/fire/wpn_riflesniper_fire_2d.wav"
+      ],
+      "selected_variants": 4,
+      "decoded_variants": 4,
+      "duration_ms": 105,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        61.0,
+        98.0
+      ],
+      "style": "recoil",
+      "mix": 0.32,
+      "sources": [
+        {
+          "path": "sound/fx/wpn/rifleassault/fire/wpn_rifleassault_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 221104,
+          "sha256": "e0757ae9e395632b6e7c05c4adc9996484047f181526e667b783dfd170b929bc",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/rifleassaultg3/fire/wpn_rifleassaultg3_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 173960,
+          "sha256": "acfd52b158dbe6a215806a2a30880ed3700a4b2f877541f5df1a2769ba3fb939",
+          "decoded": true,
+          "onset_ms": 6.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/riflehunting/fire/wpn_riflehunting_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 211950,
+          "sha256": "ff7fc03de5354836bd3c47e613df919ae0268fe73dc673ebd8d66acff7183ede",
+          "decoded": true,
+          "onset_ms": 6.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/riflesniper/fire/wpn_riflesniper_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 318056,
+          "sha256": "2cc850edb45ba00c3f24cc997a0bc5297185bab75994c34707ba1728d3a3f481",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.ShotShotgun",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/wpn/shotguncombat/fire/wpn_shotguncombat_fire_2d.wav",
+        "sound/fx/wpn/shotgunsawed/fire/2d/wpn_shotgunsawed_fire_2d_01.wav",
+        "sound/fx/wpn/shotgunsawed/fire/2d/wpn_shotgunsawed_fire_2d_02.wav"
+      ],
+      "selected_variants": 3,
+      "decoded_variants": 3,
+      "duration_ms": 125,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        52.0,
+        84.0
+      ],
+      "style": "impact",
+      "mix": 0.38,
+      "sources": [
+        {
+          "path": "sound/fx/wpn/shotguncombat/fire/wpn_shotguncombat_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 227464,
+          "sha256": "5c96760d24bace2c060303d1d39b51d50cecb715c72da916444cf58d71164ed7",
+          "decoded": true,
+          "onset_ms": 14.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/shotgunsawed/fire/2d/wpn_shotgunsawed_fire_2d_01.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 320616,
+          "sha256": "6261fe04d8aa0b377c6526f524396d097514ea1d0a1b4574d434854516fa5ad9",
+          "decoded": true,
+          "onset_ms": 10.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/shotgunsawed/fire/2d/wpn_shotgunsawed_fire_2d_02.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 319808,
+          "sha256": "0e541143dce854a57e23c9386c40becb24297cddad74f537ed7d4d21585fcf0a",
+          "decoded": true,
+          "onset_ms": 10.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.ShotHeavy",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/wpn/flamer/fire/wpn_flamer_fire_2d_lpm.wav",
+        "sound/fx/wpn/gatlinglaser/wpn_gatlinglaser_fire_lpm.wav"
+      ],
+      "selected_variants": 2,
+      "decoded_variants": 2,
+      "duration_ms": 115,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        55.0,
+        92.0
+      ],
+      "style": "recoil",
+      "mix": 0.37,
+      "sources": [
+        {
+          "path": "sound/fx/wpn/flamer/fire/wpn_flamer_fire_2d_lpm.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 655932,
+          "sha256": "5847df0f258d39ed5a7a4b3c078114150009fa188bbb34ccc0104a2eefeaf4f7",
+          "decoded": true,
+          "onset_ms": 38.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/gatlinglaser/wpn_gatlinglaser_fire_lpm.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 168414,
+          "sha256": "9a9c7f37ccb82bac84c97feb658d1fbde26cb68a5902c1ce4abb5c21986d1b3c",
+          "decoded": true,
+          "onset_ms": 12.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.ShotEnergy",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/wpn/pistollaser/fire/wpn_pistollaser_fire_2d.wav",
+        "sound/fx/wpn/pistolplasma/fire/wpn_pistolplasma_fire_2d.wav",
+        "sound/fx/wpn/riflelaser/fire/wpn_rifle_laser_fire_2d.wav",
+        "sound/fx/wpn/rifleplasma/fire/wpn_rifleplasma_fire_2d.wav"
+      ],
+      "selected_variants": 4,
+      "decoded_variants": 4,
+      "duration_ms": 98,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        96.0,
+        152.0
+      ],
+      "style": "resonant",
+      "mix": 0.34,
+      "sources": [
+        {
+          "path": "sound/fx/wpn/pistollaser/fire/wpn_pistollaser_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 245752,
+          "sha256": "59d2c217d415c95a416fb2c3766d90ef22a6bc078e7c454f89bf5266e0421ab0",
+          "decoded": true,
+          "onset_ms": 2.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/pistolplasma/fire/wpn_pistolplasma_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 170762,
+          "sha256": "bae24b6e04296d80570e2ef4335f51ecebd980ee90fab7a0d0ac7115fb738f30",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/riflelaser/fire/wpn_rifle_laser_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 329772,
+          "sha256": "06610789ddb531840bc0cea223bfd25458d1f0fa662d87ab3b8550fd80210297",
+          "decoded": true,
+          "onset_ms": 8.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/rifleplasma/fire/wpn_rifleplasma_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 230196,
+          "sha256": "e5a9d0b66524ff6c0cb0af8c44dc8d7fe5dd896c20c7af87b71626422216c95b",
+          "decoded": true,
+          "onset_ms": 4.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.ShotLauncher",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/wpn/fatman/wpn_fatman_fire_2d.wav",
+        "sound/fx/wpn/missilelauncher/fire/wpn_missilelauncher_fire_2d.wav",
+        "sound/fx/wpn/rockitlauncher/fire/wpn_rockitlauncher_fire_01.wav"
+      ],
+      "selected_variants": 3,
+      "decoded_variants": 3,
+      "duration_ms": 145,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        46.0,
+        74.0
+      ],
+      "style": "impact",
+      "mix": 0.43,
+      "sources": [
+        {
+          "path": "sound/fx/wpn/fatman/wpn_fatman_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 289832,
+          "sha256": "1e18f83b31516112544805867753b8efe339ee074f06898460c1c286def75fa8",
+          "decoded": true,
+          "onset_ms": 12.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/missilelauncher/fire/wpn_missilelauncher_fire_2d.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 267120,
+          "sha256": "d8a054a838bbb62dd8d95a45d8e75a91853744b1717e183658227816e0b5de6c",
+          "decoded": true,
+          "onset_ms": 36.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/rockitlauncher/fire/wpn_rockitlauncher_fire_01.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 113492,
+          "sha256": "806d538b1f3640a6f01f2e66561341207fb715502c1c5eb89f56b87e2a2709c4",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.ReloadStart",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/wpn/pistol_10mm/reload/wpn_pistol10mm_reloadout.wav"
+      ],
+      "selected_variants": 1,
+      "decoded_variants": 1,
+      "duration_ms": 90,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        58.0,
+        0.0
+      ],
+      "style": "blunt",
+      "mix": 0.0,
+      "sources": [
+        {
+          "path": "sound/fx/wpn/pistol_10mm/reload/wpn_pistol10mm_reloadout.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 31300,
+          "sha256": "bc815748213b023b4766cbf3937ae31a0768d43cb878e8c37e4334e4e46ed1c7",
+          "decoded": true,
+          "onset_ms": 12.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.ReloadFinish",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/wpn/pistol_10mm/reload/wpn_pistol10mm_reloadchamber.wav"
+      ],
+      "selected_variants": 1,
+      "decoded_variants": 1,
+      "duration_ms": 90,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        92.0,
+        138.0
+      ],
+      "style": "impact",
+      "mix": 0.27,
+      "sources": [
+        {
+          "path": "sound/fx/wpn/pistol_10mm/reload/wpn_pistol10mm_reloadchamber.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 28048,
+          "sha256": "2a146dfdcb1cd2cd61091ff83a723d19e866c22b596172c1b42229a792bcf6ea",
+          "decoded": true,
+          "onset_ms": 36.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.DryFire",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/wpn/pistol_10mm/wpn_pistol10mm_firedry.wav"
+      ],
+      "selected_variants": 1,
+      "decoded_variants": 1,
+      "duration_ms": 75,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        150.0,
+        0.0
+      ],
+      "style": "single",
+      "mix": 0.0,
+      "sources": [
+        {
+          "path": "sound/fx/wpn/pistol_10mm/wpn_pistol10mm_firedry.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 22768,
+          "sha256": "266ef7fe7855ef94ded30022611d754b8d29507d7efba4ad3536c85f9f5af05e",
+          "decoded": true,
+          "onset_ms": 56.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.UnarmedSwing",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/wpn/hand/swing/wpn_hand_swing_*.wav"
+      ],
+      "selected_variants": 3,
+      "decoded_variants": 3,
+      "duration_ms": 100,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        88.0,
+        0.0
+      ],
+      "style": "whoosh",
+      "mix": 0.0,
+      "sources": [
+        {
+          "path": "sound/fx/wpn/hand/swing/wpn_hand_swing_01.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 31680,
+          "sha256": "feea2af1c7efde0d61ac9a17c07896c3fa6322cfc02217e79869681cd22e0c57",
+          "decoded": true,
+          "onset_ms": 36.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/hand/swing/wpn_hand_swing_02.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 31782,
+          "sha256": "c05b483ad916759d5240c047a769b8ee993d0cb9c56a3228298a3420daeede7d",
+          "decoded": true,
+          "onset_ms": 34.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/hand/swing/wpn_hand_swing_03.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 31912,
+          "sha256": "e023ab9170724113d2f97f7cc2f60c498137a995d78514bd2a630b68a3f5a5c3",
+          "decoded": true,
+          "onset_ms": 24.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.MeleeSwing",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/fx/swing/medium/fx_swing_medium_*.wav"
+      ],
+      "selected_variants": 4,
+      "decoded_variants": 4,
+      "duration_ms": 115,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        79.0,
+        124.0
+      ],
+      "style": "resonant",
+      "mix": 0.19,
+      "sources": [
+        {
+          "path": "sound/fx/fx/swing/medium/fx_swing_medium_01.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 25246,
+          "sha256": "b28686520f29c51312f05de9b1f03ae3eb0ae45bd0d30c7d1ce474ce8ce14776",
+          "decoded": true,
+          "onset_ms": 38.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/fx/swing/medium/fx_swing_medium_02.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 20716,
+          "sha256": "51e41c7a4a05feb1228b8d42c95ff4e2da94f33355b0da8c93631d6e4bb48bc6",
+          "decoded": true,
+          "onset_ms": 38.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/fx/swing/medium/fx_swing_medium_03.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 23526,
+          "sha256": "bfeb81d89a2c0a487ba74e2d9c0978cecb2f53573493c2cee04d499e9c4550bc",
+          "decoded": true,
+          "onset_ms": 48.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/fx/swing/medium/fx_swing_medium_04.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 23510,
+          "sha256": "0aeaabcdb7905d49b959e3fea4ebeff57cbf27b0b6b81f45cd67528727d97b1d",
+          "decoded": true,
+          "onset_ms": 56.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.MeleeHit",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/fx/melee/large/impact/flesh/fx_melee_large_impact_flesh_01.wav",
+        "sound/fx/fx/melee/large/impact/metal/fx_melee_large_impact_metal_01.wav"
+      ],
+      "selected_variants": 2,
+      "decoded_variants": 2,
+      "duration_ms": 135,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        104.0,
+        0.0
+      ],
+      "style": "single",
+      "mix": 0.0,
+      "sources": [
+        {
+          "path": "sound/fx/fx/melee/large/impact/flesh/fx_melee_large_impact_flesh_01.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 57560,
+          "sha256": "936c5350dd9fe21c2b20635077a0b4f12486a03abc0f74495a6307951190bccd",
+          "decoded": true,
+          "onset_ms": 14.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/fx/melee/large/impact/metal/fx_melee_large_impact_metal_01.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 66172,
+          "sha256": "eb5264deafab63809fcf3456904f5a0ffc01e7de96869964bf337b829f47d73b",
+          "decoded": true,
+          "onset_ms": 2.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.Explosion",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/fx/explosion/grenade/frag/high/fx_explosion_grenade_frag_high_*.wav"
+      ],
+      "selected_variants": 3,
+      "decoded_variants": 3,
+      "duration_ms": 160,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        43.0,
+        68.0
+      ],
+      "style": "impact",
+      "mix": 0.44,
+      "sources": [
+        {
+          "path": "sound/fx/fx/explosion/grenade/frag/high/fx_explosion_grenade_frag_high_04.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 150428,
+          "sha256": "43a8da21c13ac7697e1301d753f7f48035cd362739d9b9bf221e87f249fe8baa",
+          "decoded": true,
+          "onset_ms": 20.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/fx/explosion/grenade/frag/high/fx_explosion_grenade_frag_high_05.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 147142,
+          "sha256": "23252d644836a2bb1359ca986b8424650a03df868810f7fec883703e2b4aff58",
+          "decoded": true,
+          "onset_ms": 20.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/fx/explosion/grenade/frag/high/fx_explosion_grenade_frag_high_06.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 154240,
+          "sha256": "8b6d8b504502c33248abc513ddf215f97811cc28d1132e99a10b3632711a4e7c",
+          "decoded": true,
+          "onset_ms": 12.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.Throw",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/wpn/grenade/wpn_grenade_throw_a.wav",
+        "sound/fx/wpn/grenade/wpn_grenade_throw_b.wav"
+      ],
+      "selected_variants": 2,
+      "decoded_variants": 2,
+      "duration_ms": 150,
+      "onset_search_ms": 500,
+      "target_carriers_hz": [
+        66.0,
+        0.0
+      ],
+      "style": "whoosh",
+      "mix": 0.0,
+      "sources": [
+        {
+          "path": "sound/fx/wpn/grenade/wpn_grenade_throw_a.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 49854,
+          "sha256": "bedc41ea26f5feed3d91f7d88d4c66a4d2c1c83efe710eafab29b22fac85f5e7",
+          "decoded": true,
+          "onset_ms": 282.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/grenade/wpn_grenade_throw_b.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 74498,
+          "sha256": "99eabc319e3e1e0b14e6306e050482be738fb719406f6c228bd02d185425d0b3",
+          "decoded": true,
+          "onset_ms": 102.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.VatsSelect",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/ui/vats/ui_vats_selecttarget.wav"
+      ],
+      "selected_variants": 1,
+      "decoded_variants": 1,
+      "duration_ms": 75,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        101.0,
+        0.0
+      ],
+      "style": "single",
+      "mix": 0.0,
+      "sources": [
+        {
+          "path": "sound/fx/ui/vats/ui_vats_selecttarget.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 252768,
+          "sha256": "c1801f87ba53e7e9c7800308275a613b80fedc55057554a18ef31d9e168e6019",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.VatsAccept",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/ui/vats/ui_vats_ready.wav"
+      ],
+      "selected_variants": 1,
+      "decoded_variants": 1,
+      "duration_ms": 100,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        72.0,
+        114.0
+      ],
+      "style": "resonant",
+      "mix": 0.19,
+      "sources": [
+        {
+          "path": "sound/fx/ui/vats/ui_vats_ready.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 33836,
+          "sha256": "943b7a49f49b59539e7f5626f3c9d8e4a7e0e35fc1d2e85207cd64d99e37dc09",
+          "decoded": true,
+          "onset_ms": 2.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.Aid",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/npc/human/using/stimpak/npc_human_using_stimpak.wav"
+      ],
+      "selected_variants": 1,
+      "decoded_variants": 1,
+      "duration_ms": 135,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        84.0,
+        127.0
+      ],
+      "style": "resonant",
+      "mix": 0.24,
+      "sources": [
+        {
+          "path": "sound/fx/npc/human/using/stimpak/npc_human_using_stimpak.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 78610,
+          "sha256": "8124acd79377b6071c1cd734f59d028bdbecc292bd5383fd4e60595a07865637",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.Equip",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/wpn/pistol_10mm/wpn_pistol10mm_equip.wav"
+      ],
+      "selected_variants": 1,
+      "decoded_variants": 1,
+      "duration_ms": 90,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        76.0,
+        0.0
+      ],
+      "style": "blunt",
+      "mix": 0.0,
+      "sources": [
+        {
+          "path": "sound/fx/wpn/pistol_10mm/wpn_pistol10mm_equip.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 49112,
+          "sha256": "f5d70b93033ce3298a443d031d6e5a5d44f9ec85c6e34413eb0a3d1bc472b4e0",
+          "decoded": true,
+          "onset_ms": 64.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.Repair",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/ui/repairweapon/ui_repairweapon_*.wav"
+      ],
+      "selected_variants": 4,
+      "decoded_variants": 4,
+      "duration_ms": 100,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        87.0,
+        0.0
+      ],
+      "style": "single",
+      "mix": 0.0,
+      "sources": [
+        {
+          "path": "sound/fx/ui/repairweapon/ui_repairweapon_01.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 69394,
+          "sha256": "86f0ad4674793da86e81272815b32d1eb2a875ba131ac38d7a74d305269d6ce2",
+          "decoded": true,
+          "onset_ms": 58.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/ui/repairweapon/ui_repairweapon_02.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 79176,
+          "sha256": "ea91dfe52eac8e97b7b9ebc77f36810105ba541f7edc27204f0e69684268f121",
+          "decoded": true,
+          "onset_ms": 84.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/ui/repairweapon/ui_repairweapon_03.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 102336,
+          "sha256": "b28268ff984a4f271146ce7d829c652de12caf26d27111dab0e4f6da5467b44b",
+          "decoded": true,
+          "onset_ms": 16.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/ui/repairweapon/ui_repairweapon_04.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 108500,
+          "sha256": "c27fddaf7c9dc1dd35746b0de7ebb57aab90812dbd6f50ede925036de9032bff",
+          "decoded": true,
+          "onset_ms": 10.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.PickLock",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/ui/lockpicking/unlock/ui_lockpicking_unlock.wav"
+      ],
+      "selected_variants": 1,
+      "decoded_variants": 1,
+      "duration_ms": 110,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        94.0,
+        132.0
+      ],
+      "style": "impact",
+      "mix": 0.2,
+      "sources": [
+        {
+          "path": "sound/fx/ui/lockpicking/unlock/ui_lockpicking_unlock.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 33182,
+          "sha256": "8a2674ba6769526de23e43ac7c62b8b21f92e6d56aa766d48efc65cf5ac73758",
+          "decoded": true,
+          "onset_ms": 64.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.BreakLockpick",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/ui/lockpicking/pickbreak/ui_lockpicking_pickbreak_*.wav"
+      ],
+      "selected_variants": 3,
+      "decoded_variants": 3,
+      "duration_ms": 80,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        118.0,
+        0.0
+      ],
+      "style": "single",
+      "mix": 0.0,
+      "sources": [
+        {
+          "path": "sound/fx/ui/lockpicking/pickbreak/ui_lockpicking_pickbreak_01.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 37334,
+          "sha256": "6d3891a99f5fd950e740cfa51ee8e06f3e7d7b435fa5549fa4dd6365e230c845",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/ui/lockpicking/pickbreak/ui_lockpicking_pickbreak_02.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 45044,
+          "sha256": "39e09fa3e2c73a43e104efa1dee9ab3e978a90e4237de030ad6e4daeca6e3574",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/ui/lockpicking/pickbreak/ui_lockpicking_pickbreak_03.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 46014,
+          "sha256": "511bbad14ed5a948d58ff1a13ac50d146cd33427ff4a60fe5f7e2d328de7d78c",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.BlockImpact",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/wpn/block/melee/wpn_block_melee_*.wav"
+      ],
+      "selected_variants": 3,
+      "decoded_variants": 3,
+      "duration_ms": 100,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        76.0,
+        122.0
+      ],
+      "style": "impact",
+      "mix": 0.2,
+      "sources": [
+        {
+          "path": "sound/fx/wpn/block/melee/wpn_block_melee_01.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 17632,
+          "sha256": "18bc2158074656b4e1c359b97e4d9182ec70f41f6ce0485fa0863b1b9e6bb160",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/block/melee/wpn_block_melee_02.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 24512,
+          "sha256": "c7b083a5c5ae08670bb5ef304eadd4b613364eb1d1fc39bb04fc78dfc0ad146d",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/wpn/block/melee/wpn_block_melee_03.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 21504,
+          "sha256": "822639771f9db3862f6cccff8492caf4813f1b14845c59dadc866135ab705d90",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.ExplosionDealt",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/fx/explosion/grenade/frag/high/fx_explosion_grenade_frag_high_*.wav"
+      ],
+      "selected_variants": 3,
+      "decoded_variants": 3,
+      "duration_ms": 110,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        58.0,
+        92.0
+      ],
+      "style": "impact",
+      "mix": 0.24,
+      "sources": [
+        {
+          "path": "sound/fx/fx/explosion/grenade/frag/high/fx_explosion_grenade_frag_high_04.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 150428,
+          "sha256": "43a8da21c13ac7697e1301d753f7f48035cd362739d9b9bf221e87f249fe8baa",
+          "decoded": true,
+          "onset_ms": 20.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/fx/explosion/grenade/frag/high/fx_explosion_grenade_frag_high_05.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 147142,
+          "sha256": "23252d644836a2bb1359ca986b8424650a03df868810f7fec883703e2b4aff58",
+          "decoded": true,
+          "onset_ms": 20.0,
+          "failure": null
+        },
+        {
+          "path": "sound/fx/fx/explosion/grenade/frag/high/fx_explosion_grenade_frag_high_06.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 154240,
+          "sha256": "8b6d8b504502c33248abc513ddf215f97811cc28d1132e99a10b3632711a4e7c",
+          "decoded": true,
+          "onset_ms": 12.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.TerminalFailure",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/ui/hacking/ui_hacking_passbad.wav"
+      ],
+      "selected_variants": 1,
+      "decoded_variants": 1,
+      "duration_ms": 112,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        68.0,
+        0.0
+      ],
+      "style": "blunt",
+      "mix": 0.0,
+      "sources": [
+        {
+          "path": "sound/fx/ui/hacking/ui_hacking_passbad.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 3352,
+          "sha256": "37145cce4de6c3a47d6e07294df05b20b2ec49ea9f9651a0af7037370295bd33",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        }
+      ]
+    },
+    {
+      "section": "Body.TerminalSuccess",
+      "status": "baked",
+      "requested_patterns": [
+        "sound/fx/ui/hacking/ui_hacking_passgood.wav"
+      ],
+      "selected_variants": 1,
+      "decoded_variants": 1,
+      "duration_ms": 92,
+      "onset_search_ms": 120,
+      "target_carriers_hz": [
+        104.0,
+        158.0
+      ],
+      "style": "resonant",
+      "mix": 0.2,
+      "sources": [
+        {
+          "path": "sound/fx/ui/hacking/ui_hacking_passgood.wav",
+          "origin": "Fallout - Sound.bsa",
+          "size_bytes": 2814,
+          "sha256": "34e4d6e9c28fe3bded98517a7214177399e1f803e49d109250edcf2701c35c36",
+          "decoded": true,
+          "onset_ms": 0.0,
+          "failure": null
+        }
+      ]
+    }
+  ],
+  "failures": [],
+  "source_archive": {
+    "name": "Fallout - Sound.bsa",
+    "version": 104,
+    "size_bytes": 855989612,
+    "sha256": "0d4b0c2e123319dcbd3a9e7d83be594c1778ee62bf0779bb60ffba0b20ed0d81"
+  }
+}

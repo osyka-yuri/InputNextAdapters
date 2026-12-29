@@ -17,6 +17,7 @@ enum class AudioHapticGame : std::uint32_t {
     fallout4 = 3,
     oblivion = 4,
     fallout_new_vegas = 5,
+    fallout3 = 6,
 };
 
 struct AudioHapticEntry {

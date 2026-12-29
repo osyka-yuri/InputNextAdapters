@@ -117,9 +117,8 @@ constexpr auto profiles = std::to_array<ProfileCase>({
             Event{.mode = Mode::menu, .menu = Menu::terminal, .kind = EventKind::terminal_failure}},
 });
 
-Settings settings_with_audio() {
+Settings settings_with_audio(AudioHapticGame game) {
     Settings settings{};
-    constexpr auto game = AudioHapticGame::fallout_new_vegas;
     const auto builtin = inputnext::adapters::builtin_audio_haptic_bank(game);
     REQUIRE(builtin.status == AudioHapticBankStatus::loaded);
     REQUIRE(bind_audio_haptics(builtin.bank, settings, game) == profiles.size());
@@ -166,28 +165,36 @@ inputnext::adapters::BodyVoice emitted_voice(const ProfileCase& profile, const S
 
 TEST_CASE("fallout_gamebryo.policy.embedded_profiles_render_both_channels_at_the_manifest_duration",
     "[fallout-gamebryo][policy][audio]") {
-    const auto settings = settings_with_audio();
-    for (const auto& profile : profiles) {
-        CAPTURE(static_cast<std::size_t>(profile.effect));
-        const auto voice = emitted_voice(profile, settings);
-        CHECK(voice.duration_ms == profile.duration_ms);
-        CHECK(voice.wave.audio_envelope.enabled);
-        const auto [left_peak, right_peak] = pcm_peaks(voice);
-        CHECK(left_peak > 0.001F);
-        CHECK(right_peak > 0.001F);
+    constexpr std::array games{AudioHapticGame::fallout_new_vegas, AudioHapticGame::fallout3};
+    for (const auto game : games) {
+        CAPTURE(static_cast<std::uint32_t>(game));
+        const auto settings = settings_with_audio(game);
+        for (const auto& profile : profiles) {
+            CAPTURE(static_cast<std::size_t>(profile.effect));
+            const auto voice = emitted_voice(profile, settings);
+            CHECK(voice.duration_ms == profile.duration_ms);
+            CHECK(voice.wave.audio_envelope.enabled);
+            const auto [left_peak, right_peak] = pcm_peaks(voice);
+            CHECK(left_peak > 0.001F);
+            CHECK(right_peak > 0.001F);
+        }
     }
 }
 
 TEST_CASE("The baked dry-fire click retains energy after one late output tick",
     "[fallout-gamebryo][policy][audio]") {
-    const auto settings = settings_with_audio();
-    const auto click = emitted_voice(dry_fire, settings);
-    const auto pistol = emitted_voice(pistol_shot, settings);
-    const auto [left, right] = pcm_peaks(click, 20ms);
-    const auto pistol_peaks = pcm_peaks(pistol);
-    CHECK(left >= 0.18F);
-    CHECK(right >= 0.18F);
-    CHECK(left < pistol_peaks[0]);
-    CHECK(right < pistol_peaks[1]);
+    constexpr std::array games{AudioHapticGame::fallout_new_vegas, AudioHapticGame::fallout3};
+    for (const auto game : games) {
+        CAPTURE(static_cast<std::uint32_t>(game));
+        const auto settings = settings_with_audio(game);
+        const auto click = emitted_voice(dry_fire, settings);
+        const auto pistol = emitted_voice(pistol_shot, settings);
+        const auto [left, right] = pcm_peaks(click, 20ms);
+        const auto pistol_peaks = pcm_peaks(pistol);
+        CHECK(left >= 0.18F);
+        CHECK(right >= 0.18F);
+        CHECK(left < pistol_peaks[0]);
+        CHECK(right < pistol_peaks[1]);
+    }
 }
 } // namespace fallout_gamebryo::tests

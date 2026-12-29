@@ -1,7 +1,7 @@
 # Offline audio haptics baker
 
 The baker turns selected game sounds into haptic profiles. It uses the same envelope pipeline for
-Skyrim SE, Skyrim LE, Fallout 4, Fallout New Vegas, and Oblivion. Each manifest selects source
+Skyrim SE, Skyrim LE, Fallout 4, Fallout 3, Fallout New Vegas, and Oblivion. Each manifest selects source
 families, cue durations, and carrier values. [Source coverage and bank hashes](../tools/haptics/source-coverage.md)
 
 CMake embeds the checked-in banks in the DLLs. Use the baker when you want to regenerate a bank or
@@ -21,6 +21,11 @@ cargo run --release -p inputnext-haptics -- bake --game-data "D:\Games\Fallout 4
 ~~~
 
 ~~~text
+cargo run --release -p inputnext-haptics -- inspect --game-data "D:\Games\Fallout 3\Data" --game fallout3
+cargo run --release -p inputnext-haptics -- bake --game-data "D:\Games\Fallout 3\Data" --game fallout3 --manifest tools/haptics/manifests/fallout3.json --ffmpeg "C:\Tools\ffmpeg\bin\ffmpeg.exe" --output artifacts/InputNextFallout3.audiohaptics
+~~~
+
+~~~text
 cargo run --release -p inputnext-haptics -- inspect --game-data "D:\Games\Fallout New Vegas\Data" --game fallout-new-vegas
 cargo run --release -p inputnext-haptics -- bake --game-data "D:\Games\Fallout New Vegas\Data" --game fallout-new-vegas --manifest tools/haptics/manifests/fallout-new-vegas.json --ffmpeg "C:\Tools\ffmpeg\bin\ffmpeg.exe" --output artifacts/InputNextFalloutNewVegas.audiohaptics
 ~~~
@@ -33,13 +38,13 @@ cargo run --release -p inputnext-haptics -- bake --game-data "D:\Games\Oblivion\
 ## Inputs and override order
 
 ~~~text
-inputnext-haptics inspect --game-data <Data-or-game-root> --game <skyrim-se|skyrim-le|fallout4|oblivion|fallout-new-vegas> [--archive <path>]...
+inputnext-haptics inspect --game-data <Data-or-game-root> --game <skyrim-se|skyrim-le|fallout4|oblivion|fallout-new-vegas|fallout3> [--archive <path>]...
 inputnext-haptics bake --game-data <Data-or-game-root> --game <game> --manifest <json> --ffmpeg <executable> --output <bank> [--archive <path>]... [--allow-missing]
 ~~~
 
 `--game-data` accepts the game's `Data/` directory or its parent. The default archives are
 `Skyrim - Sounds.bsa` for Skyrim SE and LE, `Fallout4 - Sounds.ba2` for Fallout 4,
-`Fallout - Sound.bsa` for Fallout New Vegas, and `Oblivion - Sounds.bsa` for Oblivion. Each
+`Fallout - Sound.bsa` for Fallout 3 and Fallout New Vegas, and `Oblivion - Sounds.bsa` for Oblivion. Each
 `--archive` is applied in command-line order after the default archive. Later archives override
 earlier archives, and loose audio files override them all.
 `inspect` writes a deterministic JSON inventory of the available WAV, XWM, and Ogg resources.
@@ -123,6 +128,7 @@ use 45–55 ms windows, and the gate-closing cue uses 350 ms. [Oblivion manifest
 - Skyrim SE uses `ccQDRSSE001-SurvivalMode.bsa` with `--archive` for the full template. [Manifest](../tools/haptics/manifests/skyrim-se.json)
 - Skyrim LE uses `Dawnguard.bsa` with `--archive` for Vampire Lord sources. [Manifest](../tools/haptics/manifests/skyrim-le.json)
 - Fallout 4's power armor entry uses a 2000 ms onset search for its late-starting recordings. [Manifest](../tools/haptics/manifests/fallout4.json)
+- Fallout 3 uses the base sound archive. [Manifest](../tools/haptics/manifests/fallout3.json)
 - Fallout New Vegas uses the base sound archive. [Manifest](../tools/haptics/manifests/fallout-new-vegas.json)
 - Oblivion's manifest requires the base sound archive. [Manifest](../tools/haptics/manifests/oblivion.json)
 

@@ -67,6 +67,7 @@ add_custom_command(
         "-DINPUT_FALLOUT4=${CMAKE_CURRENT_SOURCE_DIR}/resources/audio-haptics/fallout4.audiohaptics"
         "-DINPUT_OBLIVION=${CMAKE_CURRENT_SOURCE_DIR}/resources/audio-haptics/oblivion.audiohaptics"
         "-DINPUT_FALLOUT_NEW_VEGAS=${CMAKE_CURRENT_SOURCE_DIR}/resources/audio-haptics/fallout-new-vegas.audiohaptics"
+        "-DINPUT_FALLOUT3=${CMAKE_CURRENT_SOURCE_DIR}/resources/audio-haptics/fallout3.audiohaptics"
         "-DOUTPUT_FILE=${_audio_haptic_builtin_header}"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/GenerateAudioHapticBuiltins.cmake"
     DEPENDS
@@ -75,6 +76,7 @@ add_custom_command(
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/audio-haptics/fallout4.audiohaptics"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/audio-haptics/oblivion.audiohaptics"
         "${CMAKE_CURRENT_SOURCE_DIR}/resources/audio-haptics/fallout-new-vegas.audiohaptics"
+        "${CMAKE_CURRENT_SOURCE_DIR}/resources/audio-haptics/fallout3.audiohaptics"
         "${CMAKE_CURRENT_SOURCE_DIR}/cmake/GenerateAudioHapticBuiltins.cmake"
     VERBATIM
     COMMENT "Generating built-in audio haptic banks"
