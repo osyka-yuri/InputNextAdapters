@@ -1,3 +1,19 @@
+include("${INPUTNEXT_FALLOUT3_REPOSITORY_ROOT}/cmake/InputNextCatch2.cmake")
+
+add_executable(fallout3_native_tests
+    native_combat_tests.cpp
+    native_event_reducer_tests.cpp
+    native_frame_tests.cpp
+    native_player_tests.cpp
+)
+target_include_directories(fallout3_native_tests PRIVATE
+    "${INPUTNEXT_FALLOUT3_REPOSITORY_ROOT}/tests"
+)
+target_link_libraries(fallout3_native_tests PRIVATE
+    fallout3_capture fallout3_fose_sdk fallout_gamebryo_session Catch2::Catch2WithMain)
+fallout3_enable_checks(fallout3_native_tests)
+catch_discover_tests(fallout3_native_tests ADD_TAGS_AS_LABELS PROPERTIES TIMEOUT 30)
+
 add_executable(fallout3_plugin_tests plugin_tests.cpp)
 target_include_directories(fallout3_plugin_tests PRIVATE
     "${INPUTNEXT_FALLOUT3_REPOSITORY_ROOT}/tests"

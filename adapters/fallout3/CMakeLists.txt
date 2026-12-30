@@ -18,6 +18,9 @@ if(INPUTNEXT_FALLOUT3_BUILD_PLUGIN AND CMAKE_CXX_COMPILER_ID STREQUAL "MSVC"
         "Use the optimized Release policy for owned product targets")
 endif()
 
+# Keep the game plugin and every linked object independent of a separately installed MSVC CRT.
+set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+
 include("${INPUTNEXT_FALLOUT3_REPOSITORY_ROOT}/cmake/CompilerEligibility.cmake")
 include("${INPUTNEXT_FALLOUT3_REPOSITORY_ROOT}/cmake/TargetOptions.cmake")
 inputnext_check_compiler()
@@ -36,7 +39,6 @@ endif()
 
 function(fallout3_enable_checks target)
     inputnext_configure_target(${target} ${ARGN})
-    target_compile_options(${target} PRIVATE "$<$<COMPILE_LANG_AND_ID:CXX,MSVC>:/EHsc>")
 endfunction()
 
 if(INPUTNEXT_FALLOUT3_BUILD_TESTS)

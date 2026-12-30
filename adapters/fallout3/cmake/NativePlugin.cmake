@@ -1,6 +1,20 @@
 include_guard(GLOBAL)
 
+if(NOT TARGET fallout_gamebryo_policy)
+    set(INPUTNEXT_FALLOUT_GAMEBRYO_BUILD_TESTS "${INPUTNEXT_FALLOUT3_BUILD_TESTS}")
+    add_subdirectory("${INPUTNEXT_FALLOUT3_REPOSITORY_ROOT}/adapters/fallout_gamebryo" fallout_gamebryo)
+endif()
 include("${CMAKE_CURRENT_LIST_DIR}/FoseSdk.cmake")
+
+add_library(fallout3_capture STATIC
+    src/event_reducer.cpp
+    src/native_combat.cpp
+    src/native_player.cpp
+    src/runtime_image.cpp
+)
+target_include_directories(fallout3_capture PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
+target_link_libraries(fallout3_capture PUBLIC fallout_gamebryo_policy PRIVATE fallout3_fose_sdk)
+fallout3_enable_checks(fallout3_capture PRODUCTION)
 
 add_library(InputNextFallout3 SHARED
     src/InputNextFallout3.def

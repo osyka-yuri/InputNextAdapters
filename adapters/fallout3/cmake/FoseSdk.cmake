@@ -119,5 +119,7 @@ target_compile_features(fallout3_fose_sdk INTERFACE cxx_std_23)
 target_compile_definitions(fallout3_fose_sdk INTERFACE
     INPUTNEXT_FALLOUT3_RUNTIME_VERSION=0x01070030
     INPUTNEXT_FALLOUT3_FOSE_VERSION=0x01030020
+    RUNTIME=1
+    FALLOUT_VERSION=0x01070030
     NOMINMAX
 )
