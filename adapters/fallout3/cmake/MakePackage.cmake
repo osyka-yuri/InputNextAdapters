@@ -32,7 +32,13 @@ execute_process(
 
 set(expected_dll "${image}")
 set(expected_dll_entry "Data/FOSE/Plugins/InputNextFallout3.dll")
-set(expected_entries "${expected_dll_entry};LICENSE;README.md")
+set(expected_entries
+    "${expected_dll_entry}"
+    "Data/FOSE/Plugins/InputNextFallout3.ini"
+    "Data/FOSE/Plugins/InputNextFallout3.reference.ini"
+    "LICENSE"
+    "README.md"
+)
 set(package_archive "${package_stage}/${package_name}")
 execute_process(
     COMMAND "${CMAKE_COMMAND}" -E tar cf "${package_archive}" --format=zip -- ${expected_entries}

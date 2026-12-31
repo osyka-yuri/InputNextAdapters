@@ -3,61 +3,31 @@
 
 #include <Windows.h>
 
-#include <fose/fose/PluginAPI.h>
-
+#include <cstddef>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <ios>
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <system_error>
-#include <utility>
 
 namespace {
+using Query = bool(__cdecl*)(const FOSEInterface*, PluginInfo*);
+using Load = bool(__cdecl*)(const FOSEInterface*);
 
-using QueryFunction = bool(__cdecl*)(const FOSEInterface*, PluginInfo*);
-using LoadFunction = bool(__cdecl*)(const FOSEInterface*);
+constexpr PluginHandle plugin_handle = 7;
 
-struct ScopedModule final {
-    HMODULE handle{};
-
-    explicit ScopedModule(const char* path) noexcept : handle(LoadLibraryA(path)) {}
-
-    ~ScopedModule() noexcept {
-        if (handle != nullptr) {
-            FreeLibrary(handle);
-        }
-    }
-
-    ScopedModule(const ScopedModule&) = delete;
-    ScopedModule& operator=(const ScopedModule&) = delete;
-    ScopedModule(ScopedModule&&) = delete;
-    ScopedModule& operator=(ScopedModule&&) = delete;
-
-    [[nodiscard]] explicit operator bool() const noexcept { return handle != nullptr; }
+struct Host {
+    std::string directory;
+    FOSEMessagingInterface::EventCallback listener{};
+    std::size_t registrations{};
 };
 
-struct ScopedDirectory final {
-    std::filesystem::path path;
-
-    explicit ScopedDirectory(std::filesystem::path directory) : path{std::move(directory)} {}
-
-    ~ScopedDirectory() noexcept {
-        try {
-            std::error_code error;
-            std::filesystem::remove_all(path, error);
-        } catch (...) {
-            OutputDebugStringA(
-                "Fallout 3 plugin test could not clean up its temporary directory.\r\n");
-        }
-    }
-
-    ScopedDirectory(const ScopedDirectory&) = delete;
-    ScopedDirectory& operator=(const ScopedDirectory&) = delete;
-    ScopedDirectory(ScopedDirectory&&) = delete;
-    ScopedDirectory& operator=(ScopedDirectory&&) = delete;
-};
+Host host;
 
 void require(bool condition, const char* message) {
     if (!condition) {
@@ -65,122 +35,279 @@ void require(bool condition, const char* message) {
     }
 }
 
-[[nodiscard]] FOSEInterface make_interface(UInt32 fose_version) noexcept {
+bool register_listener(PluginHandle handle,
+    const char* sender,
+    FOSEMessagingInterface::EventCallback listener) noexcept {
+    if (handle != plugin_handle || sender == nullptr || std::string_view{sender} != "FOSE" ||
+        listener == nullptr) {
+        return false;
+    }
+    host.listener = listener;
+    ++host.registrations;
+    return true;
+}
+
+void* query_interface(UInt32 interface_id) noexcept {
+    static FOSEMessagingInterface messaging{};
+    messaging.version = FOSEMessagingInterface::kVersion;
+    messaging.RegisterListener = register_listener;
+    if (interface_id == kInterface_Messaging) {
+        return &messaging;
+    }
+    return nullptr;
+}
+
+void send_message(UInt32 type) {
+    FOSEMessagingInterface::Message message{.sender = "FOSE",
+        .type = type,
+        .dataLen = 0U,
+        .data = nullptr};
+    host.listener(&message);
+}
+
+std::uintmax_t log_size(const std::filesystem::path& path) {
+    std::error_code error;
+    const auto size = std::filesystem::file_size(path, error);
+    return error ? 0U : size;
+}
+
+std::string log_since(const std::filesystem::path& path, std::uintmax_t offset) {
+    std::ifstream input(path, std::ios::binary);
+    input.seekg(static_cast<std::streamoff>(offset));
+    return {std::istreambuf_iterator<char>{input}, std::istreambuf_iterator<char>{}};
+}
+
+void write_fixture(const std::filesystem::path& path, std::string_view data) {
+    std::ofstream output(path, std::ios::binary);
+    output << data;
+    output.close();
+    require(static_cast<bool>(output), "Could not write a plugin load fixture");
+}
+
+FOSEInterface make_interface(UInt32 fose_version) noexcept {
     FOSEInterface fose{};
     fose.foseVersion = fose_version;
     fose.runtimeVersion = fallout3_adapter::native::supported_runtime_version;
+    fose.QueryInterface = query_interface;
+    fose.GetPluginHandle = [] {
+        return plugin_handle;
+    };
+    fose.GetRuntimeDirectory = [] {
+        return host.directory.c_str();
+    };
     return fose;
 }
 
+void verify_compatibility(Query query, Load load) {
+    PluginInfo info{};
+    const auto valid = make_interface(fallout3_adapter::native::supported_fose_version);
+    require(query(&valid, &info), "FOSE 1.3 beta 2 and Fallout 3 1.7.0.3 should be accepted");
+    require(info.infoVersion == PluginInfo::kInfoVersion, "FOSE plugin info version match");
+    require(info.name != nullptr && std::string_view{info.name} == "InputNextFallout3",
+        "FOSE plugin name match");
+    require(info.version == 1, "Plugin version match");
+
+    const auto newer = make_interface(fallout3_adapter::native::fose_version(1, 4, 0));
+    require(!query(&newer, &info) && !load(&newer), "Unverified FOSE versions must be rejected");
+
+    const auto older = make_interface(fallout3_adapter::native::fose_version(1, 2, 2));
+    require(!query(&older, &info) && !load(&older), "Older FOSE versions must be rejected");
+
+    auto wrong_runtime = valid;
+    wrong_runtime.runtimeVersion = fallout3_adapter::native::fose_version(1, 7, 0);
+    require(!query(&wrong_runtime, &info) && !load(&wrong_runtime),
+        "Unsupported Fallout runtimes must be rejected");
+
+    auto editor = valid;
+    editor.isEditor = 1;
+    require(!query(&editor, &info) && !load(&editor), "The editor must be rejected");
+
+    auto nogore = valid;
+    nogore.isNogore = 1;
+    require(!query(&nogore, &info) && !load(&nogore), "The nogore edition must be rejected");
+
+    auto missing_dir = valid;
+    missing_dir.GetRuntimeDirectory = nullptr;
+    require(!query(&missing_dir, &info) && !load(&missing_dir),
+        "Missing GetRuntimeDirectory must be rejected");
+
+    auto missing_query = valid;
+    missing_query.QueryInterface = nullptr;
+    require(!query(&missing_query, &info) && !load(&missing_query),
+        "Missing QueryInterface must be rejected");
+
+    auto missing_handle = valid;
+    missing_handle.GetPluginHandle = nullptr;
+    require(!query(&missing_handle, &info) && !load(&missing_handle),
+        "Missing GetPluginHandle must be rejected");
+
+    require(!query(&valid, nullptr), "A null plugin info must be rejected");
+    require(!query(nullptr, &info) && !load(nullptr), "A null FOSE interface must be rejected");
+}
+
+struct SettingsFixture {
+    bool valid{true};
+    bool enabled{true};
+    bool audio_enabled{true};
+    bool writable_log{true};
+    std::string_view diagnostic;
+};
+
+SettingsFixture prepare_fixture(const std::filesystem::path& plugins,
+    std::string_view mode,
+    const std::filesystem::path& other_game_bank) {
+    const auto ini = plugins / "InputNextFallout3.ini";
+    const auto bank = plugins / "InputNextFallout3.audiohaptics";
+    const auto log_path = plugins / "InputNextFallout3.log";
+    if (mode != "missing-ini" && mode != "unreadable-ini") {
+        std::filesystem::copy_file(std::filesystem::path{INPUTNEXT_FALLOUT3_INI_DIRECTORY} /
+                                       "InputNextFallout3.ini",
+            ini,
+            std::filesystem::copy_options::overwrite_existing);
+    }
+    if (mode == "missing-ini") {
+        std::error_code error;
+        std::filesystem::remove(ini, error);
+        return {.diagnostic = "InputNextFallout3.ini is missing. Using built-in defaults"};
+    }
+    if (mode == "invalid-ini") {
+        write_fixture(ini, "[General]\nEnabled=true\n[Effects]\nBodyScale=nan\n");
+        return {.valid = false,
+            .diagnostic = "InputNextFallout3.ini:4 setting value is outside its supported range"};
+    }
+    if (mode == "unreadable-ini") {
+        std::error_code error;
+        std::filesystem::remove(ini, error);
+        std::filesystem::create_directory(ini);
+        return {.valid = false,
+            .diagnostic = "InputNextFallout3.ini could not open configuration file"};
+    }
+    if (mode == "disabled-plugin") {
+        write_fixture(ini, "[General]\nEnabled=false\nAllowKeyboardMouseWithGamepad=true\n");
+        return {.enabled = false, .diagnostic = "plugin disabled by configuration"};
+    }
+    if (mode == "invalid-audio-bank") {
+        write_fixture(bank, "invalid bank bytes\n");
+        return {.diagnostic = "InputNextFallout3.audiohaptics failed bank validation"};
+    }
+    if (mode == "disabled-audio-bank") {
+        write_fixture(bank, "invalid bank bytes\n");
+        write_fixture(ini, "[Effects]\nAudioHapticsEnabled=false\n");
+        return {.audio_enabled = false, .diagnostic = {}};
+    }
+    if (mode == "unreadable-audio-bank") {
+        std::filesystem::create_directory(bank);
+        return {.diagnostic = "could not read InputNextFallout3.audiohaptics"};
+    }
+    if (mode == "wrong-game-audio-bank") {
+        std::filesystem::copy_file(other_game_bank,
+            bank,
+            std::filesystem::copy_options::overwrite_existing);
+        return {.diagnostic = "InputNextFallout3.audiohaptics targets a different game"};
+    }
+    if (mode == "unwritable-log") {
+        std::filesystem::create_directory(log_path);
+        return {.writable_log = false, .diagnostic = {}};
+    }
+    return {};
+}
+
+void verify_startup_log(const SettingsFixture& settings,
+    bool valid_runtime,
+    std::string_view startup_log) {
+    constexpr std::string_view banner = "InputNextFallout3 0.1.0 loaded through FOSE 1.3 beta 2";
+    const auto first = startup_log.find(banner);
+    require(first != std::string_view::npos &&
+                startup_log.find(banner, first + banner.size()) == std::string_view::npos,
+        "One process must write only one successful startup log entry");
+    require(settings.diagnostic.empty() || startup_log.contains(settings.diagnostic),
+        "The startup log must report the expected fixture diagnostic");
+    require(startup_log.contains("25 audio haptic profiles available") ==
+                (settings.valid && settings.enabled && settings.audio_enabled),
+        "Built-in Fallout 3 audio haptic profiles must respect validity and AudioHapticsEnabled");
+    require(settings.audio_enabled || !startup_log.contains(".audiohaptics"),
+        "Disabled audio haptics must skip the external bank");
+    if (!settings.enabled) {
+        require(!startup_log.contains("inputnext_runtime.dll") &&
+                    !startup_log.contains("native hooks"),
+            "Disabled plugin must skip runtime load and hooks cleanly");
+        require(!startup_log.contains("keyboard and mouse input alongside gamepad disabled"),
+            "Disabled plugin must not report KB/M bypass as disabled separately");
+    } else if (settings.valid && valid_runtime) {
+        require(
+            startup_log.contains("gameplay observation inactive because MainGameLoop hook failed"),
+            "Fixture executable must reject Fallout 3 hooks and remain inactive safely");
+    } else if (settings.valid) {
+        require(startup_log.contains("inputnext_runtime.dll failed ABI validation"),
+            "Missing runtime must be logged");
+        require(!startup_log.contains("stealth lightbar"),
+            "Stealth detection must not be bound before runtime validation succeeds");
+    }
+}
 } // namespace
 
 int main(int argc, const char* const* argv) {
-    return inputnext::test::run_main("Fallout 3 plugin tests", [&] -> int {
-        require(argc > 1, "Expected plugin DLL path as first argument");
-        const auto plugin_path = std::filesystem::absolute(argv[1]);
-        const ScopedModule module(plugin_path.string().c_str());
-        require(static_cast<bool>(module), "Failed to load InputNextFallout3 DLL");
+    return inputnext::test::run_main("Fallout 3 plugin load tests", [&] -> int {
+        require(argc == 6,
+            "Expected plugin DLL, runtime DLL, game directory, scenario mode, and audio bank "
+            "fixture");
+        const auto game = std::filesystem::absolute(argv[3]);
+        host.directory = game.string();
+        const auto plugins = game / "Data" / "FOSE" / "Plugins";
+        std::filesystem::create_directories(plugins);
+        const auto log_path = plugins / "InputNextFallout3.log";
+        const std::string_view mode{argv[4]};
+        const auto settings = prepare_fixture(plugins, mode, argv[5]);
+        const auto log_offset = settings.writable_log ? log_size(log_path) : 0U;
 
-        const auto query =
-            reinterpret_cast<QueryFunction>(GetProcAddress(module.handle, "FOSEPlugin_Query"));
-        const auto load =
-            reinterpret_cast<LoadFunction>(GetProcAddress(module.handle, "FOSEPlugin_Load"));
-        if (query == nullptr) {
-            throw std::runtime_error{"FOSEPlugin_Query export not found"};
-        }
-        if (load == nullptr) {
-            throw std::runtime_error{"FOSEPlugin_Load export not found"};
-        }
-
-        {
-            PluginInfo info{};
-            const auto fose = make_interface(fallout3_adapter::native::supported_fose_version);
-            require(query(&fose, &info),
-                "FOSE 1.3 beta 2 and Fallout 3 1.7.0.3 should be accepted");
-            require(info.infoVersion == PluginInfo::kInfoVersion, "FOSE plugin info version match");
-            require(info.name != nullptr && std::string{info.name} == "InputNextFallout3",
-                "FOSE plugin name match");
-            require(info.version == 1, "Plugin version match");
+        const bool valid_runtime = mode != "missing-runtime";
+        const auto runtime = game / "inputnext_runtime.dll";
+        if (valid_runtime) {
+            std::filesystem::copy_file(argv[2],
+                runtime,
+                std::filesystem::copy_options::overwrite_existing);
         }
 
-        {
-            PluginInfo info{};
-            const auto newer_fose = make_interface(fallout3_adapter::native::fose_version(1, 4, 0));
-            require(!query(&newer_fose, &info), "Unverified FOSE versions must be rejected");
+        const auto plugin = std::filesystem::absolute(argv[1]);
+        // FOSE keeps loaded plugins for the lifetime of the process.
+        auto* const module = LoadLibraryW(plugin.c_str());
+        if (module == nullptr) {
+            throw std::runtime_error{"Failed to load InputNextFallout3 DLL"};
         }
-
-        {
-            PluginInfo info{};
-            const auto fose = make_interface(fallout3_adapter::native::fose_version(1, 2, 2));
-            require(!query(&fose, &info), "FOSE versions other than 1.3 beta 2 must be rejected");
+        const auto query = reinterpret_cast<Query>(GetProcAddress(module, "FOSEPlugin_Query"));
+        const auto load = reinterpret_cast<Load>(GetProcAddress(module, "FOSEPlugin_Load"));
+        if (query == nullptr || load == nullptr) {
+            throw std::runtime_error{"FOSE exports not found"};
         }
-
-        {
-            PluginInfo info{};
-            auto fose = make_interface(fallout3_adapter::native::supported_fose_version);
-            fose.runtimeVersion = fallout3_adapter::native::fose_version(1, 7, 0);
-            require(!query(&fose, &info), "Unsupported Fallout runtimes must be rejected");
-        }
-
-        {
-            auto fose = make_interface(fallout3_adapter::native::supported_fose_version);
-            fose.isEditor = 1;
-            PluginInfo info{};
-            require(!query(&fose, &info), "The editor must be rejected");
-            require(!query(&fose, nullptr), "A null plugin info must be rejected");
-            require(!query(nullptr, &info), "A null FOSE interface must be rejected");
-        }
+        verify_compatibility(query, load);
 
         const auto fose = make_interface(fallout3_adapter::native::supported_fose_version);
-        const auto log_path = plugin_path.parent_path() / "InputNextFallout3.log";
-        std::error_code log_error;
-        std::filesystem::remove(log_path, log_error);
-        require(!log_error, "The previous test log must be removable");
-        require(!load(nullptr), "Load must reject a null FOSE interface");
-        const auto unsupported_fose =
-            make_interface(fallout3_adapter::native::fose_version(1, 2, 2));
-        require(!load(&unsupported_fose), "Load must reject unverified FOSE versions");
-        require(load(&fose), "Load should succeed with supported versions");
-        require(load(&fose), "Repeated load must remain successful");
+        require(load(&fose), "FOSE Load must register its messaging listener");
+        require(load(&fose), "Repeated FOSE Load must remain successful");
+        require(host.listener != nullptr && host.registrations == 1U,
+            "Expected one messaging listener");
 
-        std::ifstream log(log_path, std::ios::binary);
-        require(static_cast<bool>(log), "The startup log must be written beside the plugin");
-        const std::string content((std::istreambuf_iterator<char>(log)),
-            std::istreambuf_iterator<char>());
-        const auto marker = std::string{"InputNextFallout3 0.1.0 loaded through FOSE 1.3 beta 2"};
-        require(content.contains(marker), "The startup log must identify supported versions");
-        require(content.find(marker, content.find(marker) + marker.size()) == std::string::npos,
-            "One process must write only one successful startup log entry");
-
-        const ScopedDirectory receipt_blocked_directory{
-            std::filesystem::temp_directory_path() /
-            ("InputNextFallout3-plugin-test-" + std::to_string(GetCurrentProcessId()) + "-" +
-                std::to_string(GetTickCount64()))};
-        require(std::filesystem::create_directory(receipt_blocked_directory.path),
-            "The temporary receipt failure directory must be created");
-        const auto blocked_plugin_path = receipt_blocked_directory.path / "InputNextFallout3.dll";
-        require(std::filesystem::copy_file(plugin_path, blocked_plugin_path),
-            "The plugin DLL must be copied to the receipt failure directory");
-        const auto blocked_log_path = receipt_blocked_directory.path / "InputNextFallout3.log";
-        require(std::filesystem::create_directory(blocked_log_path),
-            "A directory at the receipt path must prevent opening the log as a file");
-
-        const ScopedModule blocked_module(blocked_plugin_path.string().c_str());
-        require(static_cast<bool>(blocked_module),
-            "The copied plugin must load for the receipt failure test");
-        const auto blocked_load = reinterpret_cast<LoadFunction>(
-            GetProcAddress(blocked_module.handle, "FOSEPlugin_Load"));
-        if (blocked_load == nullptr) {
-            throw std::runtime_error{"FOSEPlugin_Load must be exported by the copied plugin"};
+        send_message(FOSEMessagingInterface::kMessage_PostPostLoad);
+        send_message(FOSEMessagingInterface::kMessage_PostPostLoad);
+        if (settings.writable_log) {
+            verify_startup_log(settings, valid_runtime, log_since(log_path, log_offset));
+        } else {
+            require(std::filesystem::is_directory(log_path),
+                "An unwritable log directory must not be replaced");
         }
-        require(blocked_load(&fose),
-            "A compatible FOSE plugin must load when the optional startup receipt cannot be "
-            "written");
-        require(blocked_load(&fose), "Repeated load must remain successful after receipt failure");
-        require(std::filesystem::is_directory(blocked_log_path),
-            "The failed receipt must not replace the path that prevented its creation");
 
-        std::cout << "All Fallout 3 plugin tests passed.\n";
+        const auto post_load_size = settings.writable_log ? log_size(log_path) : 0U;
+        send_message(FOSEMessagingInterface::kMessage_LoadGame);
+        send_message(FOSEMessagingInterface::kMessage_ExitToMainMenu);
+        send_message(FOSEMessagingInterface::kMessage_ExitGame);
+        send_message(FOSEMessagingInterface::kMessage_ExitGame_Console);
+        send_message(FOSEMessagingInterface::kMessage_PostPostLoad);
+        if (settings.writable_log) {
+            require(log_size(log_path) == post_load_size,
+                "Post-exit messages must not trigger duplicate initialization or log entries");
+        }
+
+        std::cout << "Fallout 3 plugin load test passed for mode: " << mode << "\n";
         return 0;
     });
 }

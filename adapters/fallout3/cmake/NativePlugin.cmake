@@ -18,17 +18,23 @@ fallout3_enable_checks(fallout3_capture PRODUCTION)
 
 add_library(InputNextFallout3 SHARED
     src/InputNextFallout3.def
+    src/diagnostics.cpp
+    src/native_events.cpp
+    src/native_game.cpp
+    src/native_hooks.cpp
+    src/native_state.cpp
     src/plugin.cpp
+    src/stealth_detection.cpp
 )
 
 target_include_directories(InputNextFallout3 PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
-target_link_libraries(InputNextFallout3 PRIVATE fallout3_fose_sdk)
+target_link_libraries(InputNextFallout3 PRIVATE
+    fallout_gamebryo_session fallout3_capture fallout3_fose_sdk)
 set_target_properties(InputNextFallout3 PROPERTIES
     OUTPUT_NAME "InputNextFallout3"
     PREFIX ""
     SUFFIX ".dll"
     WINDOWS_EXPORT_ALL_SYMBOLS OFF
-    MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>"
 )
 fallout3_enable_checks(InputNextFallout3 PRODUCTION)
 
@@ -38,6 +44,10 @@ find_program(_fallout3_dumpbin NAMES dumpbin.exe dumpbin
 
 install(TARGETS InputNextFallout3
     RUNTIME DESTINATION "Data/FOSE/Plugins"
+    COMPONENT Fallout3Adapter
+)
+install(FILES InputNextFallout3.ini InputNextFallout3.reference.ini
+    DESTINATION "Data/FOSE/Plugins"
     COMPONENT Fallout3Adapter
 )
 install(FILES README.md "${INPUTNEXT_FALLOUT3_REPOSITORY_ROOT}/LICENSE"

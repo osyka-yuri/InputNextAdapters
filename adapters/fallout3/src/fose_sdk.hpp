@@ -9,7 +9,7 @@ using UInt8 = std::uint8_t;
 using UInt16 = std::uint16_t;
 using UInt32 = std::uint32_t;
 
-#include <fose/fose/PluginAPI.h>
+#include <fose/fose/PluginAPI.h> // IWYU pragma: export
 
 namespace fallout3_adapter::native {
 
@@ -32,8 +32,10 @@ static_assert(std::is_standard_layout_v<PluginInfo>);
 static_assert(PluginInfo::kInfoVersion == plugin_api_version);
 
 [[nodiscard]] constexpr bool supported_interface(const FOSEInterface* fose) noexcept {
-    return fose != nullptr && fose->isEditor == 0 && fose->foseVersion == supported_fose_version &&
-           fose->runtimeVersion == supported_runtime_version;
+    return fose != nullptr && fose->isEditor == 0 && fose->isNogore == 0 &&
+           fose->foseVersion == supported_fose_version &&
+           fose->runtimeVersion == supported_runtime_version && fose->QueryInterface != nullptr &&
+           fose->GetPluginHandle != nullptr && fose->GetRuntimeDirectory != nullptr;
 }
 
 } // namespace fallout3_adapter::native
