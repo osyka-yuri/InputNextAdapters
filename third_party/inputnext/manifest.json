@@ -1,10 +1,10 @@
 {
-  "revision": "99838c96c015ad74168cf7998ea9f6006210fd6d",
+  "revision": "cbf48b913d32df52ab13aa06eec0fe6cb68558d4",
   "headers": [
     {
       "path": "sdk/input_next_core.h",
       "vendored_path": "third_party/inputnext/include/input_next_core.h",
-      "sha256": "d561b0304ad6628e627c338db3d0626be3f7c90f8cedbaa5cbb3cede63be57c5"
+      "sha256": "ca9c3533a9641cc5cd7f516f2f71d9f493caeac417454674eb37d9a1fe5e680c"
     },
     {
       "path": "sdk/input_next_effects.h",

@@ -32,11 +32,13 @@ TEST_CASE("runtime_client.gyro_query_follows_the_optional_core_capability",
     REQUIRE(client.connect(fixtures[0]));
     auto& state = observer.state();
     CHECK_FALSE(client.gyro_aim_active());
-    state.runtime_info_flags = 1U;
+    constexpr auto unrelated_flag = 0x80000000U;
+    state.runtime_info_flags = INPUT_NEXT_CORE_RUNTIME_GYRO_ACTIVE;
     CHECK(client.gyro_aim_active());
-    state.runtime_info_flags = 2U;
+    state.runtime_info_flags = unrelated_flag;
     CHECK_FALSE(client.gyro_aim_active());
-    state.runtime_info_flags = 1U;
+    state.runtime_info_flags = INPUT_NEXT_CORE_RUNTIME_GYRO_ACTIVE | unrelated_flag;
+    CHECK(client.gyro_aim_active());
     state.runtime_info_status = INPUT_NEXT_STATUS_INVALID_ARGUMENT;
     CHECK_FALSE(client.gyro_aim_active());
     state.runtime_info_status = INPUT_NEXT_STATUS_UNAVAILABLE;

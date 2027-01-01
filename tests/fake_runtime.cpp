@@ -371,7 +371,8 @@ extern "C" const input_next_core_api_v1* INPUT_NEXT_CORE_CALL input_next_runtime
         .struct_size = sizeof(input_next_core_api_v1),
         .abi_version = INPUT_NEXT_CORE_ABI_VERSION,
         .get_runtime_info = [](input_next_runtime_info_v1* info) noexcept -> input_next_status {
-            if (!info || info->struct_size != sizeof(*info) || info->flags != 0x00010000U) {
+            if (!info || info->struct_size != sizeof(*info) ||
+                info->flags != INPUT_NEXT_CORE_RUNTIME_QUERY_GYRO) {
                 return INPUT_NEXT_STATUS_INVALID_ARGUMENT;
             }
             info->flags = g_state.runtime_info_flags;

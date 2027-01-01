@@ -113,6 +113,7 @@ extern "C" int wmain(int argc, wchar_t* const* argv) try {
     auto* const module = GetModuleHandleW(library.c_str());
     require(module != nullptr, "Bound runtime module missing");
     check_core(module);
+    require(!client.gyro_aim_active(), "Gyro aiming reported active before runtime startup");
     check_effects(client);
     auto moved = std::move(client);
     require(moved.connected(), "Production client move lost ownership");

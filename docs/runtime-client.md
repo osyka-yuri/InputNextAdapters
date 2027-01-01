@@ -14,6 +14,7 @@ The client resolves `input_next_runtime_query_effects_api` and validates the exa
 
 | Method | Contract |
 | --- | --- |
+| `gyro_aim_active()` | Check gyro aiming without starting a session. Returns `false` if the runtime is inactive or lacks the optional Core ABI 1 query. |
 | `resolve_target()` | Resolve a Core selector and return target/capabilities on `OK` |
 | `open_context()` | Return a new context on `OK` |
 | `query_context()` | Return context information on `OK` or `REVOKED` |

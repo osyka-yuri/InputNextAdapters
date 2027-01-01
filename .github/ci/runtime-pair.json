@@ -1,24 +1,24 @@
 {
   "schemaVersion": 1,
   "kind": "published",
-  "version": "1.2.0",
+  "version": "1.7.0",
   "headers": {
-    "coreSha256": "d561b0304ad6628e627c338db3d0626be3f7c90f8cedbaa5cbb3cede63be57c5",
+    "coreSha256": "ca9c3533a9641cc5cd7f516f2f71d9f493caeac417454674eb37d9a1fe5e680c",
     "effectsSha256": "3f5b18fd35db13e75288892e6211ad3b59d94ed6276f80a52dbae2132b4e603c"
   },
   "repository": "osyka-yuri/InputNext",
-  "releaseId": 456092735,
-  "tag": "v1.2.0",
+  "releaseId": 506432542,
+  "tag": "v1.7.0",
   "assets": {
     "x64": {
-      "id": 784852111,
-      "name": "InputNext-1.2.0-windows-x64.zip",
-      "sha256": "9f631ae53a23383e6400a1f13c662eb183e10476dc4ddae655e4bbf3870aef00"
+      "id": 983532420,
+      "name": "InputNext-1.7.0-windows-x64.zip",
+      "sha256": "db0f7fc4da5f6523e84db7c7c9b747e0dd7153a87af61c61ddebe399e9f23a5f"
     },
     "x86": {
-      "id": 784852717,
-      "name": "InputNext-1.2.0-windows-x86.zip",
-      "sha256": "dbb16cdca7a621ad9c6ea7ada3641e165b7677f923877c78cac50f843999b741"
+      "id": 983533897,
+      "name": "InputNext-1.7.0-windows-x86.zip",
+      "sha256": "4b3ef48afde2bb80ad3a2fd3fb43e0d41f5d6d35500a8bc374d4240f6279b07b"
     }
   }
 }
