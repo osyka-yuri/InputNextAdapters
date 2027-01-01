@@ -16,6 +16,13 @@ pub use types::{
     PackageReportEntry, PluginProbeEvidence, VerifiedPackage,
 };
 
+use dependencies::copy_file_exact;
+#[cfg(test)]
+use dependencies::{RestorePermissions, create_directory_link};
+pub(crate) use dependencies::{
+    canonicalize_directory_nofollow, open_cursor_nofollow, open_directory_nofollow,
+    open_regular_file_nofollow, open_relative_regular_file_nofollow_at,
+};
 #[cfg(test)]
 pub(crate) use symbols::CodeViewIdentity;
 pub(crate) use symbols::{has_paired_symbols, verify_match};

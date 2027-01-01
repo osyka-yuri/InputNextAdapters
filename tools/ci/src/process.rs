@@ -19,6 +19,8 @@ use anyhow::{Context, Result, bail, ensure};
 use process_wrap::std::JobObject;
 #[cfg(unix)]
 use process_wrap::std::ProcessGroup;
+#[cfg(target_os = "linux")]
+use process_wrap::std::PropagateThreadDeath;
 use process_wrap::std::{ChildWrapper, CommandWrap};
 
 const MAX_OUTPUT_LIMIT: usize = 64 * 1024 * 1024;
@@ -364,6 +366,8 @@ fn configure_process_tree(command: &mut CommandWrap) {
 #[cfg(unix)]
 fn configure_process_tree(command: &mut CommandWrap) {
     command.wrap(ProcessGroup::leader());
+    #[cfg(target_os = "linux")]
+    command.wrap(PropagateThreadDeath::default());
 }
 
 #[cfg(not(any(unix, windows)))]

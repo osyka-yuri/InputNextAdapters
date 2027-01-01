@@ -48,27 +48,30 @@ impl WorkflowArgs {
         let root = dunce::canonicalize(self.root).context("resolve repository")?;
         check_repository(&root)?;
         let tools = load_toolset(&self.toolset)?;
-        run_checked(
-            runner,
-            &CommandSpec {
-                program: tools.executable("actionlint")?.to_path_buf(),
-                args: vec![
-                    OsString::from(format!(
-                        "-shellcheck={}",
-                        tools.executable("shellcheck")?.display()
-                    )),
-                    OsString::from("-ignore"),
-                    OsString::from(CONTEXT_IGNORE),
-                ],
-                cwd: root.clone(),
-                env: BTreeMap::new(),
-                timeout: Duration::from_secs(120),
-                output_limit: 4 * 1024 * 1024,
-            },
-        )?;
-        shell::check(&root, tools.executable("shellcheck")?, runner)?;
+        let actionlint = tools.executable("actionlint")?;
+        let shellcheck = tools.executable("shellcheck")?;
+        run_checked(runner, &actionlint_command(&root, actionlint, shellcheck))?;
+        shell::check(&root, shellcheck, runner)?;
         println!("Workflow policy, actionlint and Bash checks passed.");
         Ok(())
+    }
+}
+
+fn actionlint_command(root: &Path, actionlint: &Path, shellcheck: &Path) -> CommandSpec {
+    CommandSpec {
+        program: actionlint.to_path_buf(),
+        args: vec![
+            OsString::from(format!("-shellcheck={}", shellcheck.display())),
+            OsString::from("-ignore"),
+            OsString::from(CONTEXT_IGNORE),
+        ],
+        cwd: root.to_path_buf(),
+        env: BTreeMap::from([(
+            OsString::from("SHELLCHECK_OPTS"),
+            OsString::from(shell::SHELLCHECK_ENABLE_FLAG),
+        )]),
+        timeout: Duration::from_secs(120),
+        output_limit: 4 * 1024 * 1024,
     }
 }
 

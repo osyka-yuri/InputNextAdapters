@@ -2,17 +2,17 @@
   "schemaVersion": 1,
   "tools": {
     "cmake": {
-      "version": "4.5.1",
+      "version": "4.5.2",
       "platforms": {
         "windows-x64": {
-          "url": "https://github.com/Kitware/CMake/releases/download/v4.5.1/cmake-4.5.1-windows-x86_64.zip",
-          "sha256": "bfe6eadb245dc8213e0d3feea316b520cb2aae92f5667ffd76059ba6b05c430c",
+          "url": "https://github.com/Kitware/CMake/releases/download/v4.5.2/cmake-4.5.2-windows-x86_64.zip",
+          "sha256": "146cb18047db605762c0ac1297fc52236d6d03ac0b866a40bbd680534d96d01d",
           "archive": "zip",
-          "executable": "cmake-4.5.1-windows-x86_64/bin/cmake.exe",
+          "executable": "cmake-4.5.2-windows-x86_64/bin/cmake.exe",
           "probeArguments": [
             "--version"
           ],
-          "versionRegex": "(?m)^cmake version (?<version>4\\.5\\.1)$"
+          "versionRegex": "(?m)^cmake version (?<version>4\\.5\\.2)$"
         }
       }
     },
@@ -32,67 +32,67 @@
       }
     },
     "powershell": {
-      "version": "7.7.0",
+      "version": "7.7.1",
       "platforms": {
         "windows-x64": {
-          "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.0/PowerShell-7.7.0-win-x64.zip",
-          "sha256": "7c74e03b20a75b59715847439d046a6214b1863ee79b187872980f139bb4a05f",
+          "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/PowerShell-7.7.1-win-x64.zip",
+          "sha256": "8f4c3878c8da9a5a599c23294fd585ab3c4269a4ec140cf18b7904cdca132a48",
           "archive": "zip",
           "executable": "pwsh.exe",
           "probeArguments": [
             "-Version"
           ],
-          "versionRegex": "(?m)^PowerShell (?<version>7\\.7\\.0)$"
+          "versionRegex": "(?m)^PowerShell (?<version>7\\.7\\.1)$"
         },
         "linux-x64": {
-          "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.0/powershell-7.7.0-linux-x64.tar.gz",
-          "sha256": "c89d9c682d2c403dfe726f3df948e359675235a5bd6fab535776de69729ca0cb",
+          "url": "https://github.com/PowerShell/PowerShell/releases/download/v7.7.1/powershell-7.7.1-linux-x64.tar.gz",
+          "sha256": "a65a8c81e51dbc4d4f492c737b0a0c635444107748bfb470b04819932dde79eb",
           "archive": "tar.gz",
           "executable": "pwsh",
           "probeArguments": [
             "-Version"
           ],
-          "versionRegex": "(?m)^PowerShell (?<version>7\\.7\\.0)$"
+          "versionRegex": "(?m)^PowerShell (?<version>7\\.7\\.1)$"
         }
       }
     },
     "llvm": {
-      "version": "23.1.6",
+      "version": "23.1.7",
       "platforms": {
         "windows-x64": {
-          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.6/clang%2Bllvm-23.1.6-x86_64-pc-windows-msvc.tar.xz",
-          "sha256": "16af05919cf36958dfb4ddaa4fc4d9d4ff577f5daeb76bc112ea49cd8ced82b2",
+          "url": "https://github.com/llvm/llvm-project/releases/download/llvmorg-23.1.7/clang%2Bllvm-23.1.7-x86_64-pc-windows-msvc.tar.xz",
+          "sha256": "3e54d03209f260e806a303304766ce1c8451b931f846fbfb94938416c632eac0",
           "archive": "tar.xz",
-          "executable": "clang+llvm-23.1.6-x86_64-pc-windows-msvc/bin/clang-tidy.exe",
+          "executable": "clang+llvm-23.1.7-x86_64-pc-windows-msvc/bin/clang-tidy.exe",
           "probeArguments": [
             "--version"
           ],
-          "versionRegex": "(?<version>23\\.1\\.6)"
+          "versionRegex": "(?<version>23\\.1\\.7)"
         }
       }
     },
     "gh": {
-      "version": "2.105.0",
+      "version": "2.108.0",
       "platforms": {
         "windows-x64": {
-          "url": "https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_windows_amd64.zip",
-          "sha256": "8813a72c899900afaa10e3fec8fbc64b908c89dbfe837e95ed2fa500fc140627",
+          "url": "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_windows_amd64.zip",
+          "sha256": "fbf16c540c4c167fd0b55da15e52cd62ee47a36bdb54e3092583699eff301ef7",
           "archive": "zip",
           "executable": "bin/gh.exe",
           "probeArguments": [
             "--version"
           ],
-          "versionRegex": "(?m)^gh version (?<version>2\\.105\\.0)(?:\\s|$)"
+          "versionRegex": "(?m)^gh version (?<version>2\\.108\\.0)(?:\\s|$)"
         },
         "linux-x64": {
-          "url": "https://github.com/cli/cli/releases/download/v2.105.0/gh_2.105.0_linux_amd64.tar.gz",
-          "sha256": "79e7ab5db738c48777b696e374f8b428f0647debfb424f44d2f426370407fe2f",
+          "url": "https://github.com/cli/cli/releases/download/v2.108.0/gh_2.108.0_linux_amd64.tar.gz",
+          "sha256": "09e70fd99387e52be0194131aafbac111d3404970ccc0a936f77654bba5f691e",
           "archive": "tar.gz",
-          "executable": "gh_2.105.0_linux_amd64/bin/gh",
+          "executable": "gh_2.108.0_linux_amd64/bin/gh",
           "probeArguments": [
             "--version"
           ],
-          "versionRegex": "(?m)^gh version (?<version>2\\.105\\.0)(?:\\s|$)"
+          "versionRegex": "(?m)^gh version (?<version>2\\.108\\.0)(?:\\s|$)"
         }
       }
     },
@@ -136,27 +136,27 @@
       "kind": "module"
     },
     "shellcheck": {
-      "version": "0.11.0",
+      "version": "0.12.0",
       "platforms": {
         "windows-x64": {
-          "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.zip",
-          "sha256": "8a4e35ab0b331c85d73567b12f2a444df187f483e5079ceffa6bda1faa2e740e",
+          "url": "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.zip",
+          "sha256": "42c9b96f4fe8a066c2895af28eb6ddfc95cc90ec17d0b7ddb8ced40237418507",
           "archive": "zip",
           "executable": "shellcheck.exe",
           "probeArguments": [
             "--version"
           ],
-          "versionRegex": "(?m)^version: (?<version>0\\.11\\.0)$"
+          "versionRegex": "(?m)^version: (?<version>0\\.12\\.0)$"
         },
         "linux-x64": {
-          "url": "https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz",
-          "sha256": "8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198",
+          "url": "https://github.com/koalaman/shellcheck/releases/download/v0.12.0/shellcheck-v0.12.0.linux.x86_64.tar.xz",
+          "sha256": "28827970d4166f58329182a0593f506ea54b40e34f18414ff43392baff9dc754",
           "archive": "tar.xz",
-          "executable": "shellcheck-v0.11.0/shellcheck",
+          "executable": "shellcheck-v0.12.0/shellcheck",
           "probeArguments": [
             "--version"
           ],
-          "versionRegex": "(?m)^version: (?<version>0\\.11\\.0)$"
+          "versionRegex": "(?m)^version: (?<version>0\\.12\\.0)$"
         }
       }
     }

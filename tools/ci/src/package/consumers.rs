@@ -2,12 +2,16 @@
 
 use std::collections::BTreeMap;
 use std::fs;
-use std::path::Path;
+use std::io;
+use std::path::{Component, Path};
 use std::time::Duration;
 
 use anyhow::{Context, Result, ensure};
 
-use super::{ConsumerEvidence, PackageExpectation, archive};
+use super::{
+    ConsumerEvidence, PackageExpectation, archive, copy_file_exact, open_cursor_nofollow,
+    open_regular_file_nofollow,
+};
 use crate::model::{Architecture, ExecutionContext, Product};
 use crate::process::{CommandSpec, Runner, run_checked};
 use crate::tooling::{ArchiveFormat, command_environment, extract_archive, inspect_archive};
@@ -275,10 +279,19 @@ fn build_targets(
 }
 
 fn ensure_no_git_metadata(root: &Path) -> Result<()> {
-    for entry in walkdir::WalkDir::new(root).follow_links(false) {
-        let entry = entry.context("could not inspect extracted source package")?;
+    ensure!(
+        !matches!(
+            root.components().next_back(),
+            Some(Component::Normal(name)) if name.to_string_lossy().eq_ignore_ascii_case(".git")
+        ),
+        "source package must configure without Git metadata"
+    );
+    let mut cursor = open_cursor_nofollow(root, "extracted source package root")?;
+    while let Some(item) = cursor.next() {
+        let item = item.context("could not inspect extracted source package")?;
         ensure!(
-            !entry
+            !item
+                .dir_entry()
                 .file_name()
                 .to_string_lossy()
                 .eq_ignore_ascii_case(".git"),
@@ -360,19 +373,18 @@ fn verify_declared_fetchcontent_overrides(
 }
 
 fn copy_directory(source: &Path, destination: &Path) -> Result<()> {
+    let mut cursor = open_cursor_nofollow(source, "installed package root")?;
     fs::create_dir_all(destination)?;
-    for entry in walkdir::WalkDir::new(source)
-        .follow_links(false)
-        .min_depth(1)
-    {
-        let entry = entry.context("could not enumerate installed package")?;
-        let relative = entry.path().strip_prefix(source)?;
-        let target = destination.join(relative);
-        let metadata = fs::symlink_metadata(entry.path())?;
-        ensure!(
-            !metadata.file_type().is_symlink(),
-            "installed package contains a link"
-        );
+    let mut buffer = vec![0_u8; 64 * 1024];
+    while let Some(item) = cursor.next() {
+        let item = item.context("could not enumerate installed package")?;
+        let entry = item.dir_entry();
+        let target = destination.join(entry.relative_path());
+        let parent = item
+            .parent()
+            .context("installed package entry has no parent directory")?;
+        let metadata = parent.symlink_metadata(entry.file_name())?;
+        ensure!(!metadata.is_symlink(), "installed package contains a link");
         if metadata.is_dir() {
             fs::create_dir_all(&target)?;
         } else {
@@ -380,10 +392,22 @@ fn copy_directory(source: &Path, destination: &Path) -> Result<()> {
                 metadata.is_file(),
                 "installed package contains a non-file entry"
             );
-            if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent)?;
+            if let Some(parent_dir) = target.parent() {
+                fs::create_dir_all(parent_dir)?;
             }
-            fs::copy(entry.path(), &target)?;
+            let (source_file, source_metadata) =
+                open_regular_file_nofollow(parent, entry.file_name())
+                    .context("could not open installed package file")?;
+            let relative = entry.relative_path().display();
+            copy_file_exact(
+                source_file,
+                source_metadata.permissions(),
+                source_metadata.len(),
+                &target,
+                &format!("installed package file '{relative}'"),
+                &mut buffer,
+            )
+            .with_context(|| format!("could not copy installed package file {relative}"))?;
         }
     }
     Ok(())
@@ -400,7 +424,7 @@ fn find_verified_skse_archive(build_directory: &Path) -> Result<Option<std::path
     let candidate = build_directory.join("_skyrim_le_skse_1_07_03_private/skse_1_07_03.7z");
     let metadata = match fs::symlink_metadata(&candidate) {
         Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error).context("could not inspect cached official SKSE archive"),
     };
     ensure!(
@@ -413,4 +437,65 @@ fn find_verified_skse_archive(build_directory: &Path) -> Result<Option<std::path
         "cached official SKSE archive failed the pinned SHA-256 check"
     );
     Ok(Some(archive))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::{RestorePermissions, create_directory_link};
+    use super::{copy_directory, ensure_no_git_metadata};
+    use anyhow::Result;
+    use std::fs;
+
+    #[test]
+    fn copy_directory_rejects_link_root_and_preserves_readonly_permission() -> Result<()> {
+        let temporary = tempfile::tempdir()?;
+        let root = dunce::canonicalize(temporary.path())?;
+        let source = root.join("source");
+        fs::create_dir_all(source.join("nested"))?;
+        let readonly_source = source.join("nested/readonly.txt");
+        fs::write(&readonly_source, b"immutable")?;
+        let original_permissions = fs::metadata(&readonly_source)?.permissions();
+        let mut restore = RestorePermissions::default();
+        restore.track(readonly_source.clone(), original_permissions.clone());
+        let mut readonly_permissions = original_permissions.clone();
+        readonly_permissions.set_readonly(true);
+        fs::set_permissions(&readonly_source, readonly_permissions)?;
+
+        let rejected_destination = root.join("rejected");
+        let link = root.join("link_source");
+        create_directory_link(&source, &link)?;
+        assert!(copy_directory(&link, &rejected_destination).is_err());
+        assert!(!rejected_destination.exists());
+
+        let destination = root.join("relocated");
+        copy_directory(&source, &destination)?;
+        let readonly_target = destination.join("nested/readonly.txt");
+        restore.track(readonly_target.clone(), original_permissions);
+        assert_eq!(fs::read(&readonly_target)?, b"immutable");
+        assert!(fs::metadata(&readonly_target)?.permissions().readonly());
+        Ok(())
+    }
+
+    #[test]
+    fn ensure_no_git_metadata_rejects_link_root_and_git_entries() -> Result<()> {
+        let temporary = tempfile::tempdir()?;
+        let root = dunce::canonicalize(temporary.path())?;
+        let clean = root.join("clean");
+        fs::create_dir_all(clean.join("src"))?;
+        fs::write(clean.join("src/main.cpp"), b"int main() {}\n")?;
+        ensure_no_git_metadata(&clean)?;
+
+        let link = root.join("link_clean");
+        create_directory_link(&clean, &link)?;
+        assert!(ensure_no_git_metadata(&link).is_err());
+
+        let dot_git_root = root.join(".GIT");
+        fs::create_dir(&dot_git_root)?;
+        assert!(ensure_no_git_metadata(&dot_git_root).is_err());
+        assert!(ensure_no_git_metadata(&dot_git_root.join(".")).is_err());
+
+        fs::create_dir(clean.join(".git"))?;
+        assert!(ensure_no_git_metadata(&clean).is_err());
+        Ok(())
+    }
 }

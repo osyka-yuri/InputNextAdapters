@@ -8,9 +8,12 @@ use serde::Deserialize;
 use zip::ZipArchive;
 
 use crate::model::{Architecture, Product};
-use crate::package::pe;
+use crate::package::{
+    canonicalize_directory_nofollow, open_cursor_nofollow, open_regular_file_nofollow, pe,
+};
 use crate::tooling::{
-    ArchiveFormat, extract_archive, hash_file, hash_reader, inspect_archive, validate_sha256,
+    ArchiveFormat, extract_archive, hash_file, hash_reader, hash_reader_exact, inspect_archive,
+    validate_sha256,
 };
 
 use super::input::{RuntimeArchiveInput, RuntimePairInput};
@@ -554,19 +557,19 @@ fn validate_runtime_payloads(
 }
 
 fn enumerate_runtime_files(root: &Path) -> Result<BTreeMap<String, String>> {
-    let root = dunce::canonicalize(root)?;
+    let root = canonicalize_directory_nofollow(root, "runtime package root")?;
     let mut files = BTreeMap::new();
     let mut folded = BTreeSet::new();
-    for entry in walkdir::WalkDir::new(&root)
-        .follow_links(false)
-        .min_depth(1)
-    {
-        let entry = entry.context("could not enumerate runtime package")?;
-        let metadata = fs::symlink_metadata(entry.path())?;
-        ensure!(
-            !metadata.file_type().is_symlink(),
-            "runtime package contains a link"
-        );
+    let mut buffer = vec![0_u8; 64 * 1024];
+    let mut cursor = open_cursor_nofollow(&root, "runtime package root")?;
+    while let Some(item) = cursor.next() {
+        let item = item.context("could not enumerate runtime package")?;
+        let entry = item.dir_entry();
+        let parent = item
+            .parent()
+            .context("runtime package entry has no parent directory")?;
+        let metadata = parent.symlink_metadata(entry.file_name())?;
+        ensure!(!metadata.is_symlink(), "runtime package contains a link");
         if metadata.is_dir() {
             continue;
         }
@@ -574,13 +577,20 @@ fn enumerate_runtime_files(root: &Path) -> Result<BTreeMap<String, String>> {
             metadata.is_file(),
             "runtime package contains a non-file entry"
         );
-        let relative = entry.path().strip_prefix(&root)?;
-        let path = normalized_archive_path(relative)?;
+        let path = normalized_archive_path(entry.relative_path())?;
         ensure!(
             folded.insert(path.to_ascii_lowercase()),
             "runtime package contains case aliases"
         );
-        files.insert(path, hash_file(entry.path())?);
+        let (file, file_metadata) = open_regular_file_nofollow(parent, entry.file_name())?;
+        let expected_size = file_metadata.len();
+        let hash = hash_reader_exact(
+            file,
+            &mut buffer,
+            expected_size,
+            &format!("runtime package file '{path}'"),
+        )?;
+        files.insert(path, hash);
     }
     Ok(files)
 }

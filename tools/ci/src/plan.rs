@@ -604,7 +604,7 @@ fn classify_path(path: &str) -> Option<PathScope> {
     }
     if matches!(
         path,
-        ".clang-format" | ".clang-tidy" | ".gitattributes" | ".gitignore"
+        ".clang-format" | ".clang-tidy" | ".editorconfig" | ".gitattributes" | ".gitignore"
     ) {
         return Some(PathScope::All);
     }

@@ -1,5 +1,6 @@
 use anyhow::{Context, Result, bail, ensure};
-use flate2::read::ZlibDecoder;
+use flate2::Decompress;
+use flate2::bufread::ZlibDecoder;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
@@ -23,6 +24,11 @@ enum PayloadCodec {
     Zlib,
     BsaZlib,
     Bsa105Lz4Unsupported,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct InflateState {
+    decompress: Option<Decompress>,
 }
 
 #[derive(Debug)]
@@ -58,7 +64,17 @@ pub(super) fn parse_archive(path: &Path) -> Result<Vec<ArchiveEntry>> {
         _ => bail!("unsupported archive magic in {}", path.display()),
     }
 }
+
+#[cfg(test)]
 pub(super) fn read_entry(file: &mut File, entry: &ArchiveEntry) -> Result<Vec<u8>> {
+    read_entry_with(file, entry, &mut InflateState::default())
+}
+
+pub(super) fn read_entry_with(
+    file: &mut File,
+    entry: &ArchiveEntry,
+    state: &mut InflateState,
+) -> Result<Vec<u8>> {
     ensure!(
         entry.info.size_bytes <= MAX_RESOURCE_BYTES as u64,
         "resource exceeds 32 MiB unpacked limit: {}",
@@ -73,10 +89,11 @@ pub(super) fn read_entry(file: &mut File, entry: &ArchiveEntry) -> Result<Vec<u8
     let stored = read_at(file, file_len, entry.offset, entry.stored_size)?;
     match entry.codec {
         PayloadCodec::Raw => Ok(stored),
-        PayloadCodec::Zlib => inflate_zlib(
+        PayloadCodec::Zlib => inflate_zlib_with(
             &stored,
             usize::try_from(entry.info.size_bytes).context("resource size does not fit memory")?,
             &entry.info.path,
+            state,
         ),
         PayloadCodec::BsaZlib => {
             ensure!(
@@ -91,7 +108,7 @@ pub(super) fn read_entry(file: &mut File, entry: &ArchiveEntry) -> Result<Vec<u8
                 "BSA size prefix mismatch: {}",
                 entry.info.path
             );
-            inflate_zlib(&stored[4..], expected, &entry.info.path)
+            inflate_zlib_with(&stored[4..], expected, &entry.info.path, state)
         }
         PayloadCodec::Bsa105Lz4Unsupported => anyhow::bail!(
             "compressed BSA v105 resource uses LZ4, which this tool explicitly does not support: {}",
@@ -100,18 +117,32 @@ pub(super) fn read_entry(file: &mut File, entry: &ArchiveEntry) -> Result<Vec<u8
     }
 }
 
-fn inflate_zlib(packed: &[u8], expected: usize, path: &str) -> Result<Vec<u8>> {
+fn inflate_zlib_with(
+    packed: &[u8],
+    expected: usize,
+    path: &str,
+    state: &mut InflateState,
+) -> Result<Vec<u8>> {
     ensure!(
         expected <= MAX_RESOURCE_BYTES,
         "uncompressed resource exceeds limit: {path}"
     );
-    let mut decoder = ZlibDecoder::new(packed);
+    let decompress = match state.decompress.take() {
+        Some(mut decompress) => {
+            decompress.reset(true);
+            decompress
+        }
+        None => Decompress::new(true),
+    };
+    let mut decoder = ZlibDecoder::new_with_decompress(packed, decompress);
     let mut output = Vec::with_capacity(expected);
-    decoder
+    let read_result = decoder
         .by_ref()
         .take(expected as u64 + 1)
-        .read_to_end(&mut output)
-        .context("inflate archive resource")?;
+        .read_to_end(&mut output);
+    let (_, decompress) = decoder.into_parts();
+    state.decompress = Some(decompress);
+    read_result.context("inflate archive resource")?;
     ensure!(
         output.len() == expected,
         "decompressed size mismatch for {path}: expected {expected}, got {}",

@@ -655,13 +655,23 @@ fn generated_package_manifest_binds_exact_inventory_and_identity() -> Result<()>
             modified: true,
             snapshot_sha256: Some("b".repeat(64)),
         },
-        ..expectation
+        ..expectation.clone()
     };
     assert!(inspect_extracted_package(&extracted, &wrong_source).is_err());
     let original_hash = crate::tooling::hash_file(&archive)?;
     fs::write(stage.join("manifest.json"), b"supplied manifest")?;
     assert!(write_package_archive(&stage, &archive, &wrong_source).is_err());
     assert_eq!(crate::tooling::hash_file(&archive)?, original_hash);
+    fs::remove_file(stage.join("manifest.json"))?;
+    let directory_destination = temporary.path().join("archive_dir");
+    fs::create_dir(&directory_destination)?;
+    assert!(write_package_archive(&stage, &directory_destination, &expectation).is_err());
+    assert!(directory_destination.is_dir());
+    let link_stage = temporary.path().join("stage_link");
+    super::super::create_directory_link(&stage, &link_stage)?;
+    let link_archive = temporary.path().join("from_link.zip");
+    assert!(write_package_archive(&link_stage, &link_archive, &expectation).is_err());
+    assert!(!link_archive.exists());
     Ok(())
 }
 

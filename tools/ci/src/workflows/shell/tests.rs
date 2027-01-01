@@ -14,8 +14,16 @@ struct RecordingRunner {
 
 impl Runner for RecordingRunner {
     fn run(&mut self, spec: &CommandSpec) -> Result<CommandOutput> {
-        assert_eq!(spec.args[..3], ["--shell=bash", "--format=gcc", "--"]);
-        for path in &spec.args[3..] {
+        assert_eq!(
+            spec.args[..4],
+            [
+                "--shell=bash",
+                "--format=gcc",
+                "--enable=require-double-equals",
+                "--"
+            ]
+        );
+        for path in &spec.args[4..] {
             self.scripts
                 .push((PathBuf::from(path), fs::read_to_string(path)?));
         }

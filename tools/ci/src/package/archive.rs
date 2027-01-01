@@ -2,20 +2,25 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
-use std::fs::{self, File};
-use std::io::Write;
+use std::fs;
+use std::io::{self, Write};
 use std::path::{Component, Path};
 
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
+use tempfile::NamedTempFile;
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipWriter};
 
-use super::{PackageExpectation, PackageKind, pe};
+use super::{
+    PackageExpectation, PackageKind, canonicalize_directory_nofollow, open_cursor_nofollow,
+    open_directory_nofollow, open_regular_file_nofollow, open_relative_regular_file_nofollow_at,
+    pe,
+};
 use crate::model::{Architecture, Product};
 use crate::package::symbols::CodeViewIdentity;
 use crate::process::Runner;
-use crate::tooling::hash_file;
+use crate::tooling::{copy_reader_exact_hashed, hash_reader_exact};
 
 const MAX_MANIFEST_BYTES: u64 = 16 * 1024 * 1024;
 const MAX_PACKAGE_FILE_BYTES: u64 = 2 * 1024 * 1024 * 1024;
@@ -94,7 +99,8 @@ pub(super) fn write_package_archive(
     destination: &Path,
     expectation: &PackageExpectation,
 ) -> Result<()> {
-    let files = enumerate_files(stage)?;
+    let stage = canonicalize_directory_nofollow(stage, "package staging root")?;
+    let files = enumerate_files_canonical(&stage)?;
     ensure!(!files.is_empty(), "package payload cannot be empty");
     ensure!(
         files
@@ -102,7 +108,7 @@ pub(super) fn write_package_archive(
             .all(|(path, _, _)| !path.eq_ignore_ascii_case("manifest.json")),
         "package staging payload cannot supply its own manifest"
     );
-    let _ = validate_payload_shape(stage, expectation, &files)?;
+    let _ = validate_payload_shape(&stage, expectation, &files)?;
     let manifest = PackageManifest {
         schema_version: 1,
         product: expectation.product,
@@ -129,20 +135,41 @@ pub(super) fn write_package_archive(
         manifest_bytes.len() as u64 <= MAX_MANIFEST_BYTES,
         "package content manifest exceeds its size limit"
     );
-    let destination_file = File::create(destination)
-        .with_context(|| format!("could not create package archive {}", destination.display()))?;
+    ensure_regular_archive_destination(destination)?;
+    let parent = destination
+        .parent()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    let temporary = NamedTempFile::new_in(parent).with_context(|| {
+        format!(
+            "could not create temporary package archive in {}",
+            parent.display()
+        )
+    })?;
+    let (destination_file, temp_path) = temporary.into_parts();
     let mut zip = ZipWriter::new(destination_file);
     let options = SimpleFileOptions::default()
         .compression_method(CompressionMethod::Deflated)
         .unix_permissions(0o644);
-    for (relative, _, _) in files {
-        let source = stage.join(Path::new(&relative));
+    let stage_dir = open_directory_nofollow(&stage)?;
+    let mut buffer = vec![0_u8; 64 * 1024];
+    for (relative, expected_size, expected_sha256) in files {
+        let input = open_relative_regular_file_nofollow_at(&stage_dir, &relative)
+            .with_context(|| format!("could not open package file {relative}"))?;
         zip.start_file(&relative, options)
             .with_context(|| format!("could not add {relative} to package archive"))?;
-        let mut input = File::open(&source)
-            .with_context(|| format!("could not open package file {}", source.display()))?;
-        std::io::copy(&mut input, &mut zip)
-            .with_context(|| format!("could not archive package file {relative}"))?;
+        let actual_sha256 = copy_reader_exact_hashed(
+            input,
+            &mut zip,
+            &mut buffer,
+            expected_size,
+            &format!("package file '{relative}'"),
+            "archiving",
+        )?;
+        ensure!(
+            actual_sha256 == expected_sha256,
+            "package file '{relative}' changed while archiving"
+        );
     }
     zip.start_file("manifest.json", options)
         .context("could not add package content manifest")?;
@@ -152,7 +179,39 @@ pub(super) fn write_package_archive(
         .finish()
         .context("could not finish package ZIP archive")?;
     file.sync_all()
-        .context("could not flush package ZIP archive")?;
+        .context("could not sync package ZIP archive")?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        file.set_permissions(fs::Permissions::from_mode(0o644))
+            .context("could not set package archive permissions")?;
+    }
+    drop(file);
+    temp_path.persist(destination).with_context(|| {
+        format!(
+            "could not publish package archive {}",
+            destination.display()
+        )
+    })?;
+    Ok(())
+}
+
+fn ensure_regular_archive_destination(destination: &Path) -> Result<()> {
+    match fs::symlink_metadata(destination) {
+        Ok(metadata) => ensure!(
+            !metadata.file_type().is_symlink() && metadata.is_file(),
+            "existing package archive destination must be a regular file"
+        ),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+        Err(error) => {
+            return Err(error).with_context(|| {
+                format!(
+                    "could not inspect existing package archive destination {}",
+                    destination.display()
+                )
+            });
+        }
+    }
     Ok(())
 }
 
@@ -224,19 +283,23 @@ pub(super) fn inspect_extracted_package(
 }
 
 fn enumerate_files(root: &Path) -> Result<Vec<(String, u64, String)>> {
-    let root = dunce::canonicalize(root).context("could not resolve package staging root")?;
+    let root = canonicalize_directory_nofollow(root, "package staging root")?;
+    enumerate_files_canonical(&root)
+}
+
+fn enumerate_files_canonical(root: &Path) -> Result<Vec<(String, u64, String)>> {
     let mut files = BTreeMap::new();
     let mut folded = BTreeSet::new();
-    for entry in walkdir::WalkDir::new(&root)
-        .follow_links(false)
-        .min_depth(1)
-    {
-        let entry = entry.context("could not enumerate package staging tree")?;
-        let metadata = fs::symlink_metadata(entry.path())?;
-        ensure!(
-            !metadata.file_type().is_symlink(),
-            "package payload contains a link"
-        );
+    let mut buffer = vec![0_u8; 64 * 1024];
+    let mut cursor = open_cursor_nofollow(root, "package staging root")?;
+    while let Some(item) = cursor.next() {
+        let item = item.context("could not enumerate package staging tree")?;
+        let entry = item.dir_entry();
+        let parent = item
+            .parent()
+            .context("package staging entry has no parent directory")?;
+        let metadata = parent.symlink_metadata(entry.file_name())?;
+        ensure!(!metadata.is_symlink(), "package payload contains a link");
         if metadata.is_dir() {
             continue;
         }
@@ -244,19 +307,25 @@ fn enumerate_files(root: &Path) -> Result<Vec<(String, u64, String)>> {
             metadata.is_file(),
             "package payload contains a non-file filesystem entry"
         );
-        ensure!(
-            metadata.len() <= MAX_PACKAGE_FILE_BYTES,
-            "package file exceeds its size limit"
-        );
-        let relative = entry.path().strip_prefix(&root)?;
-        let path = normalized_relative_path(relative)?;
+        let path = normalized_relative_path(entry.relative_path())?;
         let lower = path.to_ascii_lowercase();
         ensure!(
             folded.insert(lower),
             "package payload contains case-colliding paths"
         );
-        let hash = hash_file(entry.path())?;
-        files.insert(path, (metadata.len(), hash));
+        let (file, file_metadata) = open_regular_file_nofollow(parent, entry.file_name())?;
+        let expected_size = file_metadata.len();
+        ensure!(
+            expected_size <= MAX_PACKAGE_FILE_BYTES,
+            "package file exceeds its size limit"
+        );
+        let hash = hash_reader_exact(
+            file,
+            &mut buffer,
+            expected_size,
+            &format!("package file '{path}'"),
+        )?;
+        files.insert(path, (expected_size, hash));
     }
     Ok(files
         .into_iter()
@@ -459,27 +528,35 @@ pub(super) fn validate_source_matches_data_root(
         .filter(|(path, _)| !is_source_bundle_extra(path, expectation.product))
         .map(|(path, value)| (path.clone(), value.clone()))
         .collect::<BTreeMap<_, _>>();
-    let source_root = dunce::canonicalize(source_root).with_context(|| {
-        format!(
-            "could not resolve source data root {}",
-            source_root.display()
-        )
-    })?;
-    let source_paths = if source_root.join(".git").exists() {
+    let source_root = canonicalize_directory_nofollow(source_root, "source data root")?;
+    let git_entry = source_root.join(".git");
+    let has_git = match fs::symlink_metadata(&git_entry) {
+        Ok(_) => true,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => false,
+        Err(error) => {
+            return Err(error)
+                .with_context(|| format!("could not inspect {}", git_entry.display()));
+        }
+    };
+    let source_paths = if has_git {
         super::dependencies::authored_source_paths(&source_root, runner)?
     } else {
         walk_authored_source(&source_root)?
     };
+    let source_dir = open_directory_nofollow(&source_root)?;
     let mut source_files = BTreeMap::new();
+    let mut buffer = vec![0_u8; 64 * 1024];
     for relative in source_paths {
-        let path = source_root.join(&relative);
-        let metadata = fs::symlink_metadata(&path)
-            .with_context(|| format!("could not inspect authored source {}", path.display()))?;
-        ensure!(
-            metadata.is_file() && !metadata.file_type().is_symlink(),
-            "authored source contains a non-regular file: {relative}"
-        );
-        source_files.insert(relative, (metadata.len(), hash_file(&path)?));
+        let file = open_relative_regular_file_nofollow_at(&source_dir, &relative)
+            .with_context(|| format!("could not inspect authored source {relative}"))?;
+        let expected_size = file.metadata()?.len();
+        let sha256 = hash_reader_exact(
+            file,
+            &mut buffer,
+            expected_size,
+            &format!("authored source '{relative}'"),
+        )?;
+        source_files.insert(relative, (expected_size, sha256));
     }
     ensure!(
         source_files == package_authored,
@@ -506,15 +583,23 @@ fn is_source_bundle_extra(path: &str, product: Product) -> bool {
 fn walk_authored_source(root: &Path) -> Result<Vec<String>> {
     let mut paths = Vec::new();
     let mut folded = BTreeSet::new();
-    for entry in walkdir::WalkDir::new(root).follow_links(false).min_depth(1) {
-        let entry = entry.context("could not walk audited source data")?;
-        let relative = entry.path().strip_prefix(root)?;
+    let mut cursor = open_cursor_nofollow(root, "audited source root")?;
+    while let Some(item) = cursor.next() {
+        let item = item.context("could not walk audited source data")?;
+        let entry = item.dir_entry();
+        let relative = entry.relative_path();
         if excluded_authored_source(relative) {
+            if entry.file_type().is_dir() {
+                cursor.skip_current_dir();
+            }
             continue;
         }
-        let metadata = fs::symlink_metadata(entry.path())?;
+        let parent = item
+            .parent()
+            .context("audited source entry has no parent directory")?;
+        let metadata = parent.symlink_metadata(entry.file_name())?;
         ensure!(
-            !metadata.file_type().is_symlink(),
+            !metadata.is_symlink(),
             "audited source data contains a link"
         );
         if metadata.is_dir() {

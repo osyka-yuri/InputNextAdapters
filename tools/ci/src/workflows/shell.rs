@@ -14,6 +14,8 @@ use walkdir::WalkDir;
 
 use crate::process::{CommandSpec, Runner, run_checked};
 
+pub(super) const SHELLCHECK_ENABLE_FLAG: &str = "--enable=require-double-equals";
+
 pub(super) fn check(root: &Path, shellcheck: &Path, runner: &mut dyn Runner) -> Result<()> {
     let temporary = tempfile::tempdir().context("create composite Bash check directory")?;
     let expressions = Regex::new(r"(?s)\$\{\{.*?\}\}")?;
@@ -74,6 +76,7 @@ pub(super) fn check(root: &Path, shellcheck: &Path, runner: &mut dyn Runner) -> 
         let mut args = vec![
             OsString::from("--shell=bash"),
             OsString::from("--format=gcc"),
+            OsString::from(SHELLCHECK_ENABLE_FLAG),
             OsString::from("--"),
         ];
         args.extend(scripts.into_iter().map(PathBuf::into_os_string));

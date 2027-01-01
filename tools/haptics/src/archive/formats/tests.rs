@@ -123,3 +123,33 @@ fn rejects_aggregate_ba2_filename_metadata_before_reading_name_bytes() {
             .contains("filename metadata exceeds 16 MiB")
     );
 }
+
+#[test]
+fn reuses_inflate_state_across_streams_and_recovers_after_error() {
+    use flate2::Compression;
+    use flate2::write::ZlibEncoder;
+    use std::io::Write;
+
+    let compress = |bytes: &[u8]| {
+        let mut encoder = ZlibEncoder::new(Vec::new(), Compression::fast());
+        encoder.write_all(bytes).expect("write zlib");
+        encoder.finish().expect("finish zlib")
+    };
+
+    let mut state = InflateState::default();
+    assert!(state.decompress.is_none());
+    let first = b"first independent audio stream";
+    let second = b"second stream after an intentional error";
+    assert_eq!(
+        inflate_zlib_with(&compress(first), first.len(), "first.wav", &mut state)
+            .expect("first stream"),
+        first
+    );
+    assert!(inflate_zlib_with(b"corrupt", 16, "bad.wav", &mut state).is_err());
+    assert!(state.decompress.is_some());
+    assert_eq!(
+        inflate_zlib_with(&compress(second), second.len(), "second.wav", &mut state)
+            .expect("second stream"),
+        second
+    );
+}

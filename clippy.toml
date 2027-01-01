@@ -1,2 +1,6 @@
-# Windows bindings use syn 2; clap and serde use syn 3.
-allowed-duplicate-crates = ["syn"]
+# Windows bindings and zeroize_derive (via zip) use syn 2; clap and serde use syn 3.
+# errno, tempfile, and winapi-util still use windows-sys 0.61 (windows-link 0.2),
+# while anstyle-query/anstyle-wincon (via clap), rustix, walkdir, and zip use
+# windows-sys 0.101 (windows-link 0.101), and windows-* (via process-wrap) use
+# windows-link 0.101 directly.
+allowed-duplicate-crates = ["syn", "windows-link", "windows-sys"]

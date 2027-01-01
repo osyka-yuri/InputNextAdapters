@@ -1,7 +1,8 @@
 use std::collections::BTreeMap;
 use std::env;
+use std::fmt;
 use std::fs::{self, File};
-use std::io::{BufReader, Read};
+use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -110,20 +111,146 @@ pub(crate) fn verified_archive(
 
 pub(crate) fn hash_file(path: &Path) -> Result<String> {
     let file = File::open(path).with_context(|| format!("could not open {}", path.display()))?;
-    hash_reader(BufReader::new(file))
+    hash_reader(file)
 }
 
-pub(crate) fn hash_reader(mut reader: impl Read) -> Result<String> {
-    let mut hasher = Sha256::new();
+pub(crate) fn hash_reader(reader: impl Read) -> Result<String> {
     let mut buffer = vec![0_u8; 64 * 1024];
-    loop {
-        let count = reader.read(&mut buffer).context("could not hash file")?;
-        if count == 0 {
-            break;
-        }
-        hasher.update(&buffer[..count]);
+    Ok(hash_reader_counted(reader, &mut buffer, None)?.1)
+}
+
+#[derive(Debug)]
+struct SizeLimitExceeded;
+
+impl fmt::Display for SizeLimitExceeded {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("file exceeds its size limit while reading")
     }
+}
+
+impl std::error::Error for SizeLimitExceeded {}
+
+pub(crate) fn hash_reader_exact(
+    reader: impl Read,
+    buffer: &mut [u8],
+    expected_size: u64,
+    subject: &str,
+) -> Result<String> {
+    copy_reader_exact_hashed(
+        reader,
+        &mut io::sink(),
+        buffer,
+        expected_size,
+        subject,
+        "reading",
+    )
+}
+
+pub(crate) fn copy_reader_exact(
+    reader: impl Read,
+    writer: impl Write,
+    buffer: &mut [u8],
+    expected_size: u64,
+    subject: &str,
+    verb: &str,
+) -> Result<()> {
+    let result = copy_stream(reader, writer, buffer, Some(expected_size), None);
+    let _ = verify_exact_size(result, expected_size, subject, verb)?;
+    Ok(())
+}
+
+pub(crate) fn copy_reader_exact_hashed(
+    reader: impl Read,
+    writer: impl Write,
+    buffer: &mut [u8],
+    expected_size: u64,
+    subject: &str,
+    verb: &str,
+) -> Result<String> {
+    let mut hasher = Sha256::new();
+    let result = copy_stream(
+        reader,
+        writer,
+        buffer,
+        Some(expected_size),
+        Some(&mut hasher),
+    );
+    let _ = verify_exact_size(result, expected_size, subject, verb)?;
     Ok(encode_sha256(hasher.finalize().as_ref()))
+}
+
+fn verify_exact_size(
+    result: Result<u64>,
+    expected_size: u64,
+    subject: &str,
+    verb: &str,
+) -> Result<u64> {
+    match result {
+        Ok(actual_size) => {
+            ensure!(
+                actual_size == expected_size,
+                "{subject} changed while {verb}"
+            );
+            Ok(actual_size)
+        }
+        Err(error) if error.is::<SizeLimitExceeded>() => {
+            bail!("{subject} changed while {verb}");
+        }
+        Err(error) => Err(error).with_context(|| format!("could not finish {verb} {subject}")),
+    }
+}
+
+fn hash_reader_counted(
+    reader: impl Read,
+    buffer: &mut [u8],
+    max_bytes: Option<u64>,
+) -> Result<(u64, String)> {
+    copy_reader_hashed(reader, &mut io::sink(), buffer, max_bytes)
+}
+
+fn copy_reader_hashed(
+    reader: impl Read,
+    writer: impl Write,
+    buffer: &mut [u8],
+    max_bytes: Option<u64>,
+) -> Result<(u64, String)> {
+    let mut hasher = Sha256::new();
+    let total = copy_stream(reader, writer, buffer, max_bytes, Some(&mut hasher))?;
+    Ok((total, encode_sha256(hasher.finalize().as_ref())))
+}
+
+fn copy_stream(
+    mut reader: impl Read,
+    mut writer: impl Write,
+    buffer: &mut [u8],
+    max_bytes: Option<u64>,
+    mut hasher: Option<&mut Sha256>,
+) -> Result<u64> {
+    ensure!(!buffer.is_empty(), "stream buffer must not be empty");
+    let mut total = 0_u64;
+    loop {
+        let count = match reader.read(buffer) {
+            Ok(0) => break,
+            Ok(count) => count,
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            Err(error) => return Err(error).context("could not read input stream"),
+        };
+        total = total
+            .checked_add(count as u64)
+            .context("stream size overflow")?;
+        if let Some(limit) = max_bytes
+            && total > limit
+        {
+            return Err(SizeLimitExceeded.into());
+        }
+        writer
+            .write_all(&buffer[..count])
+            .context("could not write destination stream")?;
+        if let Some(hasher) = hasher.as_deref_mut() {
+            hasher.update(&buffer[..count]);
+        }
+    }
+    Ok(total)
 }
 
 fn encode_sha256(bytes: &[u8]) -> String {
@@ -151,7 +278,7 @@ pub(crate) fn validate_sha256(value: &str) -> Result<()> {
 fn valid_cached_file(path: &Path, expected_sha256: &str) -> Result<Option<PathBuf>> {
     let metadata = match fs::symlink_metadata(path) {
         Ok(metadata) => metadata,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
         Err(error) => return Err(error).context("could not inspect cached archive"),
     };
     ensure!(
@@ -199,7 +326,10 @@ fn validate_https_url(url: &str) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{hash_file, verified_archive};
+    use super::{
+        copy_reader_exact, copy_reader_exact_hashed, copy_reader_hashed, hash_file,
+        hash_reader_counted, hash_reader_exact, verified_archive,
+    };
     use crate::process::{CommandOutput, CommandSpec, Runner};
     use anyhow::{Context, Result};
     use std::fs;
@@ -289,6 +419,132 @@ mod tests {
         );
         assert_eq!(runner.calls, 1);
         assert!(!cache.join(format!("{digest}.archive")).exists());
+        Ok(())
+    }
+
+    #[test]
+    fn hash_reader_counted_tracks_bytes_and_enforces_limit() -> Result<()> {
+        let mut buffer = [0_u8; 4];
+        let (size, digest) = hash_reader_counted(&b"hello world"[..], &mut buffer, Some(11))?;
+        assert_eq!(size, 11);
+        assert_eq!(digest.len(), 64);
+        assert!(hash_reader_counted(&b"hello world"[..], &mut buffer, Some(10)).is_err());
+        let mut empty = [];
+        assert!(hash_reader_counted(&b"hello world"[..], &mut empty, None).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn exact_hashing_reports_growth_and_truncation_as_changed() -> Result<()> {
+        let mut buffer = [0_u8; 4];
+        let expected = hash_reader_exact(&b"hello world"[..], &mut buffer, 11, "sample 'a.txt'")?;
+        let mut copied = Vec::new();
+        assert_eq!(
+            copy_reader_exact_hashed(
+                &b"hello world"[..],
+                &mut copied,
+                &mut buffer,
+                11,
+                "sample 'a.txt'",
+                "archiving",
+            )?,
+            expected
+        );
+        assert_eq!(copied, b"hello world");
+
+        let mut grown_out = Vec::new();
+        let grown_err = copy_reader_exact_hashed(
+            &b"hello world"[..],
+            &mut grown_out,
+            &mut buffer,
+            10,
+            "sample 'a.txt'",
+            "archiving",
+        )
+        .err()
+        .context("expected growth error")?;
+        assert_eq!(
+            grown_err.to_string(),
+            "sample 'a.txt' changed while archiving"
+        );
+        assert_eq!(grown_out, b"hello wo");
+
+        let shrunk_err = hash_reader_exact(&b"hello"[..], &mut buffer, 10, "sample 'a.txt'")
+            .err()
+            .context("expected truncation error")?;
+        assert_eq!(
+            shrunk_err.to_string(),
+            "sample 'a.txt' changed while reading"
+        );
+
+        let mut plain_copied = Vec::new();
+        copy_reader_exact(
+            &b"hello world"[..],
+            &mut plain_copied,
+            &mut buffer,
+            11,
+            "sample 'a.txt'",
+            "copying",
+        )?;
+        assert_eq!(plain_copied, b"hello world");
+        let plain_err = copy_reader_exact(
+            &b"hello"[..],
+            &mut Vec::new(),
+            &mut buffer,
+            10,
+            "sample 'a.txt'",
+            "copying",
+        )
+        .err()
+        .context("expected plain truncation error")?;
+        assert_eq!(
+            plain_err.to_string(),
+            "sample 'a.txt' changed while copying"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn copy_reader_hashed_retries_interrupted_and_stops_at_limit() -> Result<()> {
+        struct InterruptedReader<'a> {
+            data: &'a [u8],
+            position: usize,
+            interrupted: bool,
+        }
+
+        impl std::io::Read for InterruptedReader<'_> {
+            fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+                if !self.interrupted {
+                    self.interrupted = true;
+                    return Err(std::io::ErrorKind::Interrupted.into());
+                }
+                let remaining = &self.data[self.position..];
+                let count = remaining.len().min(buf.len());
+                buf[..count].copy_from_slice(&remaining[..count]);
+                self.position += count;
+                Ok(count)
+            }
+        }
+
+        let mut buffer = [0_u8; 4];
+        let mut copied = Vec::new();
+        let reader = InterruptedReader {
+            data: b"hello world",
+            position: 0,
+            interrupted: false,
+        };
+        let (size, digest) = copy_reader_hashed(reader, &mut copied, &mut buffer, Some(11))?;
+        assert_eq!(copied, b"hello world");
+        assert_eq!(size, 11);
+        assert_eq!(
+            digest,
+            hash_reader_counted(&b"hello world"[..], &mut buffer, None)?.1
+        );
+
+        let mut partial = Vec::new();
+        let err = copy_reader_hashed(&b"hello world"[..], &mut partial, &mut buffer, Some(10));
+        assert!(err.is_err());
+        assert_eq!(partial, b"hello wo");
         Ok(())
     }
 }

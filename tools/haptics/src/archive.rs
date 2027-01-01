@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::Read;
 use std::path::{Path, PathBuf};
-use walkdir::WalkDir;
+use walkdir::cursor::Cursor;
 
 // Bound the retained merged inventory across all archives and loose overrides. One million
 // unique paths permits substantial mod collections; the byte cap limits duplicated metadata.
@@ -24,7 +24,8 @@ mod formats;
 #[cfg(test)]
 pub(in crate::archive) mod test_support;
 
-use formats::{ArchiveEntry, parse_archive, read_entry};
+pub(crate) use formats::InflateState;
+use formats::{ArchiveEntry, parse_archive, read_entry_with};
 
 #[derive(Debug)]
 enum Source {
@@ -135,6 +136,14 @@ impl ResourceStore {
     /// # Errors
     /// Returns an error when the path is absent, escapes the virtual root, exceeds a read bound, or cannot be decoded.
     pub fn read(&self, resource_path: &str) -> Result<(Vec<u8>, String)> {
+        self.read_with(resource_path, &mut InflateState::default())
+    }
+
+    pub(crate) fn read_with(
+        &self,
+        resource_path: &str,
+        inflate_state: &mut InflateState,
+    ) -> Result<(Vec<u8>, String)> {
         let key = normalize_virtual_path(resource_path)?;
         let record = self
             .entries
@@ -142,14 +151,34 @@ impl ResourceStore {
             .with_context(|| format!("resource not found: {resource_path}"))?;
         match &record.source {
             Source::Loose(path) => {
-                let metadata =
-                    fs::metadata(path).with_context(|| format!("stat {}", path.display()))?;
+                let mut options = fs::OpenOptions::new();
+                options.read(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt as _;
+                    options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
+                }
+                #[cfg(windows)]
+                {
+                    use std::os::windows::fs::OpenOptionsExt as _;
+                    // FILE_FLAG_OPEN_REPARSE_POINT prevents following symlinks when opening.
+                    options.custom_flags(0x0020_0000);
+                }
+                let mut file = options
+                    .open(path)
+                    .with_context(|| format!("open {}", path.display()))?;
+                let metadata = file
+                    .metadata()
+                    .with_context(|| format!("stat {}", path.display()))?;
+                ensure!(
+                    !metadata.file_type().is_symlink() && metadata.is_file(),
+                    "loose resource is not a regular file: {}",
+                    path.display()
+                );
                 ensure!(
                     metadata.len() <= MAX_RESOURCE_BYTES as u64,
                     "resource exceeds 32 MiB limit: {resource_path}"
                 );
-                let mut file =
-                    File::open(path).with_context(|| format!("open {}", path.display()))?;
                 let mut bytes = Vec::new();
                 file.by_ref()
                     .take(MAX_RESOURCE_BYTES as u64 + 1)
@@ -169,7 +198,7 @@ impl ResourceStore {
                 let path = Path::new(&entry.info().origin);
                 let mut file =
                     File::open(path).with_context(|| format!("open archive {}", path.display()))?;
-                let bytes = read_entry(&mut file, entry)?;
+                let bytes = read_entry_with(&mut file, entry, inflate_state)?;
                 Ok((bytes, entry.info().origin.clone()))
             }
         }
@@ -211,9 +240,35 @@ impl ResourceStore {
 
     fn add_loose_overrides(&mut self, root: &Path) -> Result<()> {
         let mut count = 0usize;
-        for item in WalkDir::new(root).follow_links(false) {
+        let mut cursor = Cursor::builder()
+            .follow_links(false)
+            .follow_root_links(false)
+            .min_depth(0)
+            .build(root);
+        let root_entry = cursor
+            .next()
+            .context("loose resource root disappeared")?
+            .with_context(|| format!("inspect loose resource root {}", root.display()))?;
+        let root_type = root_entry.dir_entry().file_type();
+        ensure!(
+            !root_type.is_symlink() && root_type.is_dir(),
+            "loose resource root must be a regular directory: {}",
+            root.display()
+        );
+        while let Some(item) = cursor.next() {
             let item = item?;
-            if !item.file_type().is_file() || !is_audio_path(&item.file_name().to_string_lossy()) {
+            let entry = item.dir_entry();
+            if !entry.file_type().is_file() || !is_audio_path(&entry.file_name().to_string_lossy())
+            {
+                continue;
+            }
+            let parent = item
+                .parent()
+                .context("loose resource entry has no parent directory")?;
+            let metadata = parent
+                .symlink_metadata(entry.file_name())
+                .with_context(|| format!("stat {}", entry.path().display()))?;
+            if metadata.is_symlink() || !metadata.is_file() {
                 continue;
             }
             count += 1;
@@ -221,26 +276,19 @@ impl ResourceStore {
                 count <= MAX_ARCHIVE_ENTRIES,
                 "loose audio inventory exceeds {MAX_ARCHIVE_ENTRIES} files"
             );
-            let canonical_path = fs::canonicalize(item.path())
-                .with_context(|| format!("resolve loose path {}", item.path().display()))?;
+            let canonical_path = fs::canonicalize(entry.path())
+                .with_context(|| format!("resolve loose path {}", entry.path().display()))?;
             ensure!(
                 path_is_within(&canonical_path, root),
                 "loose resource resolves outside the game's Data directory: {}",
-                item.path().display()
+                entry.path().display()
             );
-            let relative = item
-                .path()
-                .strip_prefix(root)
-                .context("loose override escaped Data directory")?;
-            let display_path = display_virtual_path(&relative.to_string_lossy())?;
+            let display_path = display_virtual_path(&entry.relative_path().to_string_lossy())?;
             let virtual_path = normalize_virtual_path(&display_path)?;
-            let metadata = item
-                .metadata()
-                .with_context(|| format!("stat {}", item.path().display()))?;
             let info = ResourceInfo {
                 path: display_path,
                 size_bytes: metadata.len(),
-                origin: format!("loose:{}", item.path().display()),
+                origin: format!("loose:{}", entry.path().display()),
             };
             // Loose Data always wins, regardless of archive override order.
             self.insert_record(
@@ -634,5 +682,36 @@ mod tests {
         assert!(error.to_string().contains("metadata exceeds"));
         assert_eq!(store.archive_paths.len(), 2);
         assert_eq!(store.metadata_bytes, metadata_limit);
+    }
+
+    #[test]
+    fn add_loose_overrides_rejects_link_root() {
+        let dir = tempdir().expect("tempdir");
+        let root = fs::canonicalize(dir.path()).expect("canonical tempdir");
+        let target = root.join("Data");
+        fs::create_dir_all(target.join("Sound")).expect("Data/Sound");
+        fs::write(target.join("Sound/test.wav"), b"audio").expect("wav");
+        let link = root.join("DataLink");
+
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target, &link).expect("symlink");
+        #[cfg(windows)]
+        {
+            let status = std::process::Command::new("cmd")
+                .args(["/C", "mklink", "/J"])
+                .arg(&link)
+                .arg(&target)
+                .stdout(std::process::Stdio::null())
+                .status()
+                .expect("mklink /J");
+            assert!(status.success(), "mklink /J failed: {status}");
+        }
+
+        let mut store = empty_store();
+        let error = store
+            .add_loose_overrides(&link)
+            .expect_err("link root must be rejected");
+        assert!(error.to_string().contains("regular directory"));
+        assert!(store.entries.is_empty());
     }
 }

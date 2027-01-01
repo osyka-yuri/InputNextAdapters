@@ -2,12 +2,13 @@
 
 use std::collections::BTreeSet;
 use std::fs;
+use std::io;
 use std::path::Path;
 
 use anyhow::{Context, Result, ensure};
 
 use crate::model::Product;
-use crate::tooling::hash_file;
+use crate::tooling::hash_reader_exact;
 
 use super::catalog::NativeDependency;
 use super::filesystem;
@@ -18,11 +19,19 @@ pub(in crate::package) fn validate_source_bundle_manifest(
     product: Product,
 ) -> Result<()> {
     let Some(mut expected) = super::catalog::dependencies_for(product)? else {
-        ensure!(
-            !root.join("inputnext-adapters-source.json").exists()
-                && !root.join("dependencies").exists(),
-            "product source package has undeclared external dependencies"
-        );
+        for forbidden in ["inputnext-adapters-source.json", "dependencies"] {
+            let candidate = root.join(forbidden);
+            match fs::symlink_metadata(&candidate) {
+                Ok(_) => {
+                    anyhow::bail!("product source package has undeclared external dependencies")
+                }
+                Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                Err(error) => {
+                    return Err(error)
+                        .with_context(|| format!("could not inspect {}", candidate.display()));
+                }
+            }
+        }
         return Ok(());
     };
     let manifest_path = root.join("inputnext-adapters-source.json");
@@ -130,6 +139,8 @@ fn validate_source_patches(
         "source dependency amendment set differs for {}",
         expected.name
     );
+    let dependency_dir = filesystem::open_directory_nofollow(dependency_root)?;
+    let mut buffer = vec![0_u8; 64 * 1024];
     for (actual, expected_patch) in entry.patches.iter().zip(&expected.patches) {
         ensure!(
             actual.id == expected_patch.id
@@ -139,9 +150,17 @@ fn validate_source_patches(
             "source dependency amendment differs from the approved {} patch",
             expected.name
         );
-        let patch_path = filesystem::safe_bundle_path(dependency_root, &actual.path)?;
+        let patch_file =
+            filesystem::open_relative_regular_file_nofollow_at(&dependency_dir, &actual.path)?;
+        let expected_size = patch_file.metadata()?.len();
+        let actual_sha256 = hash_reader_exact(
+            patch_file,
+            &mut buffer,
+            expected_size,
+            &format!("source dependency amendment '{}'", actual.path),
+        )?;
         ensure!(
-            hash_file(&patch_path)? == actual.sha256,
+            actual_sha256 == actual.sha256,
             "source dependency amendment file hash mismatch"
         );
     }
@@ -150,17 +169,49 @@ fn validate_source_patches(
 
 fn validate_dependency_inventory(root: &Path, expected_files: &BTreeSet<String>) -> Result<()> {
     let dependency_root = root.join("dependencies");
-    let actual_dependency_files = if dependency_root.exists() {
-        filesystem::inventory_dependency_paths(&dependency_root)?
+    let actual_dependency_files = match fs::symlink_metadata(&dependency_root) {
+        Ok(_) => filesystem::inventory_dependency_paths(&dependency_root)?
             .into_iter()
             .map(|path| format!("dependencies/{path}"))
-            .collect::<BTreeSet<_>>()
-    } else {
-        BTreeSet::new()
+            .collect::<BTreeSet<_>>(),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => BTreeSet::new(),
+        Err(error) => {
+            return Err(error)
+                .with_context(|| format!("could not inspect {}", dependency_root.display()));
+        }
     };
     ensure!(
         expected_files == &actual_dependency_files,
         "source package dependency tree has missing or undeclared files"
     );
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::validate_dependency_inventory;
+    use anyhow::Result;
+    use std::collections::BTreeSet;
+    use std::fs;
+
+    #[test]
+    fn validate_dependency_inventory_rejects_link_and_dangling_roots() -> Result<()> {
+        let temporary = tempfile::tempdir()?;
+        let root = dunce::canonicalize(temporary.path())?;
+        validate_dependency_inventory(&root, &BTreeSet::new())?;
+
+        let target = root.join("target_dir");
+        fs::create_dir(&target)?;
+        fs::write(target.join("a.txt"), b"ok")?;
+        let link = root.join("dependencies");
+        super::filesystem::create_directory_link(&target, &link)?;
+        assert!(validate_dependency_inventory(&root, &BTreeSet::new()).is_err());
+        fs::remove_dir_all(&target)?;
+        assert!(validate_dependency_inventory(&root, &BTreeSet::new()).is_err());
+        assert!(
+            super::validate_source_bundle_manifest(&root, crate::model::Product::Foundation)
+                .is_err()
+        );
+        Ok(())
+    }
 }

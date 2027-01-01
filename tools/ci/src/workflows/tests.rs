@@ -170,3 +170,28 @@ fn attest_job_requires_exact_least_privilege_permissions() -> Result<()> {
     assert!(check_workflow("release.yml", &changed).is_err());
     Ok(())
 }
+
+#[test]
+fn actionlint_enables_require_double_equals_for_shellcheck() {
+    use std::ffi::{OsStr, OsString};
+    use std::path::Path;
+
+    let root = Path::new("/repo");
+    let actionlint = Path::new("/tools/actionlint");
+    let shellcheck = Path::new("/tools/shellcheck");
+    let spec = super::actionlint_command(root, actionlint, shellcheck);
+    assert_eq!(spec.program, actionlint);
+    assert_eq!(spec.cwd, root);
+    assert_eq!(
+        spec.args,
+        vec![
+            OsString::from(format!("-shellcheck={}", shellcheck.display())),
+            OsString::from("-ignore"),
+            OsString::from(super::CONTEXT_IGNORE),
+        ]
+    );
+    assert_eq!(
+        spec.env.get(OsStr::new("SHELLCHECK_OPTS")),
+        Some(&OsString::from(super::shell::SHELLCHECK_ENABLE_FLAG))
+    );
+}

@@ -1,4 +1,4 @@
-use crate::archive::{ResourceInfo, ResourceStore};
+use crate::archive::{InflateState, ResourceInfo, ResourceStore};
 use crate::bank::{self, Bank, Profile};
 use crate::decoder::FfmpegDecoder;
 use crate::dsp::{self, VariantEnvelope};
@@ -171,9 +171,10 @@ fn collect_profiles(
     let mut coverage = Vec::with_capacity(manifest.profiles.len());
     let mut failures = Vec::new();
     let mut glob_work = GlobWork::default();
+    let mut inflate_state = InflateState::default();
     for spec in &manifest.profiles {
         let (profile, row, profile_failures) =
-            analyze_profile(store, decoder, spec, &mut glob_work)?;
+            analyze_profile(store, decoder, spec, &mut glob_work, &mut inflate_state)?;
         if let Some(profile) = profile {
             profiles.push(profile);
         }
@@ -190,6 +191,7 @@ fn analyze_profile(
     decoder: &FfmpegDecoder,
     spec: &ManifestProfile,
     glob_work: &mut GlobWork,
+    inflate_state: &mut InflateState,
 ) -> Result<(Option<Profile>, ProfileCoverage, Vec<String>)> {
     let variants = store
         .matching(&spec.sources, glob_work)?
@@ -230,7 +232,7 @@ fn analyze_profile(
 
     let mut analyzed = Vec::with_capacity(variants.len());
     for resource in &variants {
-        match process_variant(store, decoder, spec, resource) {
+        match process_variant(store, decoder, spec, resource, inflate_state) {
             Ok((variant, hash)) => {
                 coverage.decoded_variants += 1;
                 coverage.sources.push(SourceCoverage {
@@ -338,8 +340,9 @@ fn process_variant(
     decoder: &FfmpegDecoder,
     spec: &ManifestProfile,
     resource: &ResourceInfo,
+    inflate_state: &mut InflateState,
 ) -> Result<(VariantEnvelope, String)> {
-    let (bytes, origin) = store.read(&resource.path)?;
+    let (bytes, origin) = store.read_with(&resource.path, inflate_state)?;
     ensure!(
         origin == resource.origin,
         "resource override changed while baking: {}",
