@@ -7,7 +7,8 @@ Each adapter selects one lightbar indication from current game state using the p
 | Skyrim SE/AE | Yes | When the optional source is available | — |
 | Skyrim Classic/LE | Yes | — | — |
 | Oblivion Classic | Yes | From the game's stealth eye while sneaking | — |
-| Fallout New Vegas | Yes | Four states while sneaking when the native source is available | — |
+| Fallout 3 | Yes | Four states while sneaking when the native source is available | From active radiation (0 or 1) |
+| Fallout New Vegas | Yes | Four states while sneaking when the native source is available | From active radiation (0 or 1) |
 | Fallout 4 | Yes | When the optional source is available | From real source-count events |
 
 ## Health
@@ -39,11 +40,11 @@ Skyrim SE/AE and Fallout 4 interpolate from blue through violet to magenta (`#FF
 
 Oblivion Classic follows the stock stealth eye. The dim eye maps to blue, and the bright eye maps to magenta. [Oblivion GOTY manual, pp. 40–41](https://cdn.akamai.steamstatic.com/steam/apps/22330/manuals/obliv_goty_pc_man-v2.pdf)
 
-Fallout New Vegas uses blue for Hidden, shades of violet for Caution and Detected, and magenta for Danger. [New Vegas lightbar settings](../adapters/fallout_new_vegas/README.md)
+Fallout 3 and Fallout New Vegas use blue for Hidden, shades of violet for Caution and Detected, and magenta for Danger. [Fallout 3 lightbar settings](../adapters/fallout3/README.md) · [New Vegas lightbar settings](../adapters/fallout_new_vegas/README.md)
 
 Stealth feedback ends when the player stops sneaking or detection becomes unavailable.
 
-Fallout 4's yellow-green pulse shows the presence of a radiation source. After startup or loading, the first source-count event establishes the current value. Changing controllers preserves that value until the next game load or reset.
+Fallout 3, Fallout New Vegas, and Fallout 4 use a yellow-green pulse to show the presence of an active radiation source. Fallout 3 and New Vegas sample whether environmental or water radiation is currently positive (0 or 1); Fallout 4 tracks source-count events. After startup or loading, the first source-count sample establishes the current value. Changing controllers preserves that value until the next game load or reset.
 
 ## Settings
 
@@ -54,7 +55,7 @@ Edit `[LED]` in the game's working INI and restart the game. The reference INI l
 | `Enabled` | `true` | Enable lightbar feedback |
 | `HealthEnabled` | `true` | Enable health indications |
 | `StealthEnabled` | `true` | Enable stealth in adapters that supply detection data |
-| `RadiationEnabled` | `true` | Enable radiation in Fallout 4 |
+| `RadiationEnabled` | `true` | Enable radiation in Fallout 3, Fallout New Vegas, and Fallout 4 |
 | `HealthHoldMs` | `4000` | Health window after a change, 1–60,000 ms |
 | `HealingTransitionMs` | `200` | Recovery smoothing, 0–1,000 ms |
 | `CriticalEnter` | `0.20` | Enter critical health at or below this ratio |

@@ -67,6 +67,23 @@ foreach(mode IN ITEMS valid-runtime missing-runtime missing-ini invalid-ini unre
     )
 endforeach()
 
+set(INPUTNEXTADAPTERS_PACKAGE_PLUGIN "" CACHE FILEPATH "Extracted plugin DLL to probe")
+set(_fallout3_package_plugin "$<TARGET_FILE:InputNextFallout3>")
+if(INPUTNEXTADAPTERS_PACKAGE_PLUGIN)
+    set(_fallout3_package_plugin "${INPUTNEXTADAPTERS_PACKAGE_PLUGIN}")
+endif()
+add_test(NAME fallout3_plugin_package
+    COMMAND fallout3_plugin_tests
+        "${_fallout3_package_plugin}"
+        "$<TARGET_FILE:fallout3_test_runtime>"
+        "${fallout3_fixture}/extracted-package"
+        valid-runtime
+        "${INPUTNEXT_FALLOUT3_REPOSITORY_ROOT}/resources/audio-haptics/skyrim-le.audiohaptics")
+set_tests_properties(fallout3_plugin_package PROPERTIES
+    TIMEOUT 30
+    LABELS "integration;fallout3;native;loader;package"
+)
+
 add_test(NAME fallout3_verify_x86_image
     COMMAND "${CMAKE_COMMAND}"
         "-Dimage=$<TARGET_FILE:InputNextFallout3>"

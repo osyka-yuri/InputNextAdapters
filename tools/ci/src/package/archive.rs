@@ -400,11 +400,7 @@ fn validate_x86_adapter_inventory(
     expectation: &PackageExpectation,
     file_map: &BTreeMap<&str, u64>,
 ) -> Result<()> {
-    if let Some(symbol) = match expectation.product {
-        Product::Oblivion => Some("symbols/InputNextOblivion.pdb"),
-        Product::FalloutNewVegas => Some("symbols/InputNextFalloutNewVegas.pdb"),
-        _ => None,
-    } {
+    if let Some(symbol) = symbol_relative_path(expectation.product) {
         if expectation.kind != PackageKind::Source {
             ensure!(
                 expectation.architecture == Some(Architecture::X86),
@@ -434,6 +430,7 @@ pub(super) fn plugin_relative_path(product: Product) -> Option<&'static str> {
         Product::Fallout4 => Some("Data/F4SE/Plugins/InputNextFallout4.dll"),
         Product::Oblivion => Some("Data/OBSE/Plugins/InputNextOblivion.dll"),
         Product::FalloutNewVegas => Some("Data/NVSE/Plugins/InputNextFalloutNewVegas.dll"),
+        Product::Fallout3 => Some("Data/FOSE/Plugins/InputNextFallout3.dll"),
     }
 }
 
@@ -441,6 +438,7 @@ pub(super) fn symbol_relative_path(product: Product) -> Option<&'static str> {
     match product {
         Product::Oblivion => Some("symbols/InputNextOblivion.pdb"),
         Product::FalloutNewVegas => Some("symbols/InputNextFalloutNewVegas.pdb"),
+        Product::Fallout3 => Some("symbols/InputNextFallout3.pdb"),
         _ => None,
     }
 }
@@ -497,9 +495,11 @@ fn is_source_bundle_extra(path: &str, product: Product) -> bool {
     match product {
         Product::SkyrimSe => path.starts_with("dependencies/skyrim-se/"),
         Product::Fallout4 => path.starts_with("dependencies/fallout4/"),
-        Product::Foundation | Product::SkyrimLe | Product::Oblivion | Product::FalloutNewVegas => {
-            false
-        }
+        Product::Foundation
+        | Product::SkyrimLe
+        | Product::Oblivion
+        | Product::FalloutNewVegas
+        | Product::Fallout3 => false,
     }
 }
 
@@ -570,6 +570,13 @@ fn required_adapter_payload(product: Product) -> &'static [&'static str] {
             "README.md",
             "LICENSE",
         ],
+        Product::Fallout3 => &[
+            "Data/FOSE/Plugins/InputNextFallout3.dll",
+            "Data/FOSE/Plugins/InputNextFallout3.ini",
+            "Data/FOSE/Plugins/InputNextFallout3.reference.ini",
+            "README.md",
+            "LICENSE",
+        ],
         Product::Fallout4 => &[
             "Data/F4SE/Plugins/InputNextFallout4.dll",
             "Data/F4SE/Plugins/InputNextFallout4.ini",
@@ -618,6 +625,7 @@ fn required_exports(product: Product) -> &'static [&'static str] {
         Product::Fallout4 => &["F4SEPlugin_Load", "F4SEPlugin_Query", "F4SEPlugin_Version"],
         Product::Oblivion => &["OBSEPlugin_Load", "OBSEPlugin_Query"],
         Product::FalloutNewVegas => &["NVSEPlugin_Load", "NVSEPlugin_Query"],
+        Product::Fallout3 => &["FOSEPlugin_Load", "FOSEPlugin_Query"],
     }
 }
 

@@ -303,7 +303,8 @@ pub fn matrix_for_products(products: &[Product], deep: bool) -> MatrixOutput {
             | Product::SkyrimLe
             | Product::Fallout4
             | Product::Oblivion
-            | Product::FalloutNewVegas => {
+            | Product::FalloutNewVegas
+            | Product::Fallout3 => {
                 let architecture = product_architecture(*product);
                 push_row(&mut rows, *product, architecture, Check::Tests, "build");
                 push_row(
@@ -356,6 +357,10 @@ pub fn matrix_for_changes(paths: Option<&[String]>, deep: bool) -> MatrixOutput 
                 push_product(&mut products, Product::SkyrimSe);
                 push_product(&mut products, Product::SkyrimLe);
             }
+            PathScope::Fallout => {
+                push_product(&mut products, Product::FalloutNewVegas);
+                push_product(&mut products, Product::Fallout3);
+            }
             PathScope::Product(product) => push_product(&mut products, product),
             PathScope::All => {
                 return full_matrix();
@@ -384,7 +389,11 @@ fn preset_for(product: Product, architecture: Architecture, check: Check) -> Res
             Check::Tests,
         ) => "msvc-x64",
         (
-            Product::Foundation | Product::SkyrimLe | Product::Oblivion | Product::FalloutNewVegas,
+            Product::Foundation
+            | Product::SkyrimLe
+            | Product::Oblivion
+            | Product::FalloutNewVegas
+            | Product::Fallout3,
             Architecture::X86,
             Check::Tests,
         ) => "msvc-x86",
@@ -417,24 +426,26 @@ fn preset_for(product: Product, architecture: Architecture, check: Check) -> Res
         (Product::SkyrimLe, Architecture::X86, Check::ClangTests) => "clang-cl-x86",
         (Product::SkyrimLe, Architecture::X86, Check::Analyze) => "msvc-x86-analysis",
         (
-            Product::SkyrimLe | Product::Oblivion | Product::FalloutNewVegas,
+            Product::SkyrimLe | Product::Oblivion | Product::FalloutNewVegas | Product::Fallout3,
             Architecture::X86,
             Check::NativeQuality,
         ) => "msvc-x86-native-quality",
         (
-            Product::SkyrimLe | Product::Oblivion | Product::FalloutNewVegas,
+            Product::SkyrimLe | Product::Oblivion | Product::FalloutNewVegas | Product::Fallout3,
             Architecture::X86,
             Check::NativeAnalyze,
         ) => "msvc-x86-native-analysis",
         (Product::SkyrimLe, Architecture::X86, Check::Package)
         | (
-            Product::SkyrimLe | Product::Oblivion | Product::FalloutNewVegas,
+            Product::SkyrimLe | Product::Oblivion | Product::FalloutNewVegas | Product::Fallout3,
             Architecture::X86,
             Check::NativeTests,
         ) => "msvc-x86-native-tests",
-        (Product::Oblivion | Product::FalloutNewVegas, Architecture::X86, Check::Package) => {
-            "msvc-x86-native-package"
-        }
+        (
+            Product::Oblivion | Product::FalloutNewVegas | Product::Fallout3,
+            Architecture::X86,
+            Check::Package,
+        ) => "msvc-x86-native-package",
         (Product::Fallout4, Architecture::X64, Check::NativeAnalyze) => "msvc-x64-native-analysis",
         _ => bail!(
             "check '{}' is not supported for product '{}' architecture '{}'",
@@ -525,6 +536,7 @@ enum PathScope {
     All,
     Foundation,
     Skyrim,
+    Fallout,
     Product(Product),
     None,
 }
@@ -545,13 +557,14 @@ fn classify_path(path: &str) -> Option<PathScope> {
     if path.starts_with("adapters/oblivion/") {
         return Some(PathScope::Product(Product::Oblivion));
     }
-    if path.starts_with("adapters/fallout_new_vegas/")
-        || path.starts_with("adapters/fallout_gamebryo/")
-    {
+    if path.starts_with("adapters/fallout_new_vegas/") {
         return Some(PathScope::Product(Product::FalloutNewVegas));
     }
     if path.starts_with("adapters/fallout3/") {
-        return Some(PathScope::None);
+        return Some(PathScope::Product(Product::Fallout3));
+    }
+    if path.starts_with("adapters/fallout_gamebryo/") {
+        return Some(PathScope::Fallout);
     }
     if path.starts_with("adapters/skyrim/") {
         return Some(PathScope::Skyrim);
@@ -610,7 +623,9 @@ fn push_product(products: &mut Vec<Product>, product: Product) {
 fn product_architecture(product: Product) -> Architecture {
     match product {
         Product::Foundation | Product::SkyrimSe | Product::Fallout4 => Architecture::X64,
-        Product::SkyrimLe | Product::Oblivion | Product::FalloutNewVegas => Architecture::X86,
+        Product::SkyrimLe | Product::Oblivion | Product::FalloutNewVegas | Product::Fallout3 => {
+            Architecture::X86
+        }
     }
 }
 

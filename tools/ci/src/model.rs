@@ -20,17 +20,19 @@ pub enum Product {
     Fallout4,
     Oblivion,
     FalloutNewVegas,
+    Fallout3,
 }
 
 impl Product {
     /// Products covered by the release and CI matrices.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 7] = [
         Self::Foundation,
         Self::SkyrimSe,
         Self::SkyrimLe,
         Self::Fallout4,
         Self::Oblivion,
         Self::FalloutNewVegas,
+        Self::Fallout3,
     ];
 
     /// Architectures supported by the product's native targets.
@@ -39,7 +41,9 @@ impl Product {
         match self {
             Self::Foundation => &[Architecture::X64, Architecture::X86],
             Self::SkyrimSe | Self::Fallout4 => &[Architecture::X64],
-            Self::SkyrimLe | Self::Oblivion | Self::FalloutNewVegas => &[Architecture::X86],
+            Self::SkyrimLe | Self::Oblivion | Self::FalloutNewVegas | Self::Fallout3 => {
+                &[Architecture::X86]
+            }
         }
     }
 
@@ -53,6 +57,7 @@ impl Product {
             Self::Fallout4 => "InputNextFallout4",
             Self::Oblivion => "InputNextOblivion",
             Self::FalloutNewVegas => "InputNextFalloutNewVegas",
+            Self::Fallout3 => "InputNextFallout3",
         }
     }
 
@@ -66,6 +71,7 @@ impl Product {
             Self::Fallout4 => "fallout4",
             Self::Oblivion => "oblivion",
             Self::FalloutNewVegas => "fallout-new-vegas",
+            Self::Fallout3 => "fallout3",
         }
     }
 
@@ -79,6 +85,7 @@ impl Product {
             Self::Fallout4 => "adapters/fallout4",
             Self::Oblivion => "adapters/oblivion",
             Self::FalloutNewVegas => "adapters/fallout_new_vegas",
+            Self::Fallout3 => "adapters/fallout3",
         }
     }
 
@@ -265,7 +272,9 @@ pub fn required_runtime_tests(product: Product) -> &'static [&'static str] {
             "fallout4.package.hd_and_vats_requests_validate_cold",
             "fallout4.package.focus_cleanup_validates_cold",
         ],
-        Product::Oblivion | Product::FalloutNewVegas => &["runtime_client.production_package"],
+        Product::Oblivion | Product::FalloutNewVegas | Product::Fallout3 => {
+            &["runtime_client.production_package"]
+        }
     }
 }
 
@@ -279,5 +288,6 @@ pub fn required_plugin_package_tests(product: Product) -> &'static [&'static str
         Product::Fallout4 => &["fallout4_plugin_package"],
         Product::Oblivion => &["oblivion_plugin_package"],
         Product::FalloutNewVegas => &["fallout_new_vegas_plugin_package"],
+        Product::Fallout3 => &["fallout3_plugin_package"],
     }
 }

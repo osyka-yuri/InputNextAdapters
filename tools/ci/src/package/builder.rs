@@ -385,6 +385,8 @@ fn install_component(
         (Product::Oblivion, PackageKind::Symbols) => "OblivionSymbols",
         (Product::FalloutNewVegas, PackageKind::Binary) => "FalloutNewVegasAdapter",
         (Product::FalloutNewVegas, PackageKind::Symbols) => "FalloutNewVegasSymbols",
+        (Product::Fallout3, PackageKind::Binary) => "Fallout3Adapter",
+        (Product::Fallout3, PackageKind::Symbols) => "Fallout3Symbols",
         (_, PackageKind::Source) => {
             anyhow::bail!("source packages are not CMake install components")
         }

@@ -353,66 +353,97 @@ fn validate_payload_shape_rejects_empty_license_or_payload_files() -> Result<()>
     Ok(())
 }
 
+struct AdapterRoundTripCase {
+    product: Product,
+    architecture: Architecture,
+    expected: &'static [&'static str],
+    exports: &'static [&'static str],
+    machine: u16,
+    magic: u16,
+}
+
+const EXPECTED_OBLIVION_PAYLOAD: &[&str] = &[
+    "Data/OBSE/Plugins/InputNextOblivion.dll",
+    "Data/OBSE/Plugins/InputNextOblivion.ini",
+    "Data/OBSE/Plugins/InputNextOblivion.reference.ini",
+    "README.md",
+    "LICENSE",
+];
+const EXPECTED_FALLOUT_NEW_VEGAS_PAYLOAD: &[&str] = &[
+    "Data/NVSE/Plugins/InputNextFalloutNewVegas.dll",
+    "Data/NVSE/Plugins/InputNextFalloutNewVegas.ini",
+    "Data/NVSE/Plugins/InputNextFalloutNewVegas.reference.ini",
+    "README.md",
+    "LICENSE",
+];
+const EXPECTED_FALLOUT3_PAYLOAD: &[&str] = &[
+    "Data/FOSE/Plugins/InputNextFallout3.dll",
+    "Data/FOSE/Plugins/InputNextFallout3.ini",
+    "Data/FOSE/Plugins/InputNextFallout3.reference.ini",
+    "README.md",
+    "LICENSE",
+];
+
+const ADAPTER_ROUND_TRIP_CASES: &[AdapterRoundTripCase] = &[
+    AdapterRoundTripCase {
+        product: Product::Fallout4,
+        architecture: Architecture::X64,
+        expected: EXPECTED_FALLOUT4_PAYLOAD,
+        exports: &["F4SEPlugin_Load", "F4SEPlugin_Query", "F4SEPlugin_Version"],
+        machine: 0x8664,
+        magic: 0x20b,
+    },
+    AdapterRoundTripCase {
+        product: Product::SkyrimSe,
+        architecture: Architecture::X64,
+        expected: EXPECTED_SKYRIM_SE_PAYLOAD,
+        exports: &["SKSEPlugin_Load", "SKSEPlugin_Query", "SKSEPlugin_Version"],
+        machine: 0x8664,
+        magic: 0x20b,
+    },
+    AdapterRoundTripCase {
+        product: Product::SkyrimLe,
+        architecture: Architecture::X86,
+        expected: EXPECTED_SKYRIM_LE_PAYLOAD,
+        exports: &["SKSEPlugin_Load", "SKSEPlugin_Query"],
+        machine: 0x014c,
+        magic: 0x10b,
+    },
+    AdapterRoundTripCase {
+        product: Product::Oblivion,
+        architecture: Architecture::X86,
+        expected: EXPECTED_OBLIVION_PAYLOAD,
+        exports: &["OBSEPlugin_Load", "OBSEPlugin_Query"],
+        machine: 0x014c,
+        magic: 0x10b,
+    },
+    AdapterRoundTripCase {
+        product: Product::FalloutNewVegas,
+        architecture: Architecture::X86,
+        expected: EXPECTED_FALLOUT_NEW_VEGAS_PAYLOAD,
+        exports: &["NVSEPlugin_Load", "NVSEPlugin_Query"],
+        machine: 0x014c,
+        magic: 0x10b,
+    },
+    AdapterRoundTripCase {
+        product: Product::Fallout3,
+        architecture: Architecture::X86,
+        expected: EXPECTED_FALLOUT3_PAYLOAD,
+        exports: &["FOSEPlugin_Load", "FOSEPlugin_Query"],
+        machine: 0x014c,
+        magic: 0x10b,
+    },
+];
+
 #[test]
 fn game_adapter_package_round_trip_verifies_required_payload() -> Result<()> {
     let temporary = tempfile::tempdir()?;
-    for (product, architecture, expected, exports, machine, magic) in [
-        (
-            Product::Fallout4,
-            Architecture::X64,
-            EXPECTED_FALLOUT4_PAYLOAD,
-            &["F4SEPlugin_Load", "F4SEPlugin_Query", "F4SEPlugin_Version"][..],
-            0x8664_u16,
-            0x20b_u16,
-        ),
-        (
-            Product::SkyrimSe,
-            Architecture::X64,
-            EXPECTED_SKYRIM_SE_PAYLOAD,
-            &["SKSEPlugin_Load", "SKSEPlugin_Query", "SKSEPlugin_Version"][..],
-            0x8664_u16,
-            0x20b_u16,
-        ),
-        (
-            Product::SkyrimLe,
-            Architecture::X86,
-            EXPECTED_SKYRIM_LE_PAYLOAD,
-            &["SKSEPlugin_Load", "SKSEPlugin_Query"][..],
-            0x014c_u16,
-            0x10b_u16,
-        ),
-        (
-            Product::Oblivion,
-            Architecture::X86,
-            &[
-                "Data/OBSE/Plugins/InputNextOblivion.dll",
-                "Data/OBSE/Plugins/InputNextOblivion.ini",
-                "Data/OBSE/Plugins/InputNextOblivion.reference.ini",
-                "README.md",
-                "LICENSE",
-            ][..],
-            &["OBSEPlugin_Load", "OBSEPlugin_Query"][..],
-            0x014c_u16,
-            0x10b_u16,
-        ),
-        (
-            Product::FalloutNewVegas,
-            Architecture::X86,
-            &[
-                "Data/NVSE/Plugins/InputNextFalloutNewVegas.dll",
-                "Data/NVSE/Plugins/InputNextFalloutNewVegas.ini",
-                "Data/NVSE/Plugins/InputNextFalloutNewVegas.reference.ini",
-                "README.md",
-                "LICENSE",
-            ][..],
-            &["NVSEPlugin_Load", "NVSEPlugin_Query"][..],
-            0x014c_u16,
-            0x10b_u16,
-        ),
-    ] {
-        let stage = temporary.path().join(format!("{}-stage", product.as_str()));
+    for case in ADAPTER_ROUND_TRIP_CASES {
+        let stage = temporary
+            .path()
+            .join(format!("{}-stage", case.product.as_str()));
         fs::create_dir_all(&stage)?;
-        for relative in expected {
+        for relative in case.expected {
             let full = stage.join(relative);
             if let Some(parent) = full.parent() {
                 fs::create_dir_all(parent)?;
@@ -422,7 +453,7 @@ fn game_adapter_package_round_trip_verifies_required_payload() -> Result<()> {
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("dll"))
             {
-                fs::write(&full, test_pe(machine, magic, exports))?;
+                fs::write(&full, test_pe(case.machine, case.magic, case.exports))?;
             } else if path
                 .extension()
                 .is_some_and(|ext| ext.eq_ignore_ascii_case("ini"))
@@ -433,21 +464,26 @@ fn game_adapter_package_round_trip_verifies_required_payload() -> Result<()> {
             }
         }
 
-        let expectation = test_expectation(product, architecture);
-
+        let expectation = test_expectation(case.product, case.architecture);
         let archive = temporary.path().join(package_filename(&expectation));
         write_package_archive(&stage, &archive, &expectation)?;
 
         let extracted = temporary
             .path()
-            .join(format!("{}-extracted", product.as_str()));
+            .join(format!("{}-extracted", case.product.as_str()));
         crate::tooling::inspect_archive(&archive, crate::tooling::ArchiveFormat::Zip)?;
         crate::tooling::extract_archive(&archive, crate::tooling::ArchiveFormat::Zip, &extracted)?;
 
         let inspected = inspect_extracted_package(&extracted, &expectation)?;
-        assert_eq!(inspected.entry_count, expected.len() + 1);
-        assert_eq!(inspected.exports, exports);
-        verify_x86_adapter_rejections(product, temporary.path(), &stage, &archive, &extracted)?;
+        assert_eq!(inspected.entry_count, case.expected.len() + 1);
+        assert_eq!(inspected.exports, case.exports);
+        verify_x86_adapter_rejections(
+            case.product,
+            temporary.path(),
+            &stage,
+            &archive,
+            &extracted,
+        )?;
     }
     Ok(())
 }
@@ -462,6 +498,7 @@ fn verify_x86_adapter_rejections(
     let plugin = match product {
         Product::Oblivion => "InputNextOblivion",
         Product::FalloutNewVegas => "InputNextFalloutNewVegas",
+        Product::Fallout3 => "InputNextFallout3",
         _ => return Ok(()),
     };
     let wrong_architecture = test_expectation(product, Architecture::X64);

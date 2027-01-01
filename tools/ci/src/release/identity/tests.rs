@@ -42,7 +42,6 @@ fn tags_require_a_known_product_and_stable_version() {
     for tag in [
         "v1.0.0",
         "skyrim/v1.0.0",
-        "fallout3/v0.1.0",
         "skyrim-se/v01.0.0",
         "fallout4/v1.0.0-rc.1",
         "foundation/v1.0.0+build",
@@ -59,6 +58,7 @@ fn new_x86_releases_package_only_the_selected_adapter() -> anyhow::Result<()> {
     for (name, product) in [
         ("oblivion", Product::Oblivion),
         ("fallout-new-vegas", Product::FalloutNewVegas),
+        ("fallout3", Product::Fallout3),
     ] {
         assert_eq!(
             parse_tag(&format!("{name}/v0.1.0"))?,

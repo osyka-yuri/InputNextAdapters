@@ -247,6 +247,7 @@ fn product_project_name(product: Product) -> &'static str {
         Product::Fallout4 => "InputNextFallout4",
         Product::Oblivion => "InputNextOblivion",
         Product::FalloutNewVegas => "InputNextFalloutNewVegas",
+        Product::Fallout3 => "InputNextFallout3",
     }
 }
 

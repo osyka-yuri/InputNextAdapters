@@ -42,6 +42,15 @@ get_filename_component(_fallout3_compiler_directory "${CMAKE_CXX_COMPILER}" DIRE
 find_program(_fallout3_dumpbin NAMES dumpbin.exe dumpbin
     HINTS "${_fallout3_compiler_directory}" REQUIRED)
 
+if(INPUTNEXTADAPTERS_PRODUCTION
+        AND NOT INPUTNEXTADAPTERS_ENABLE_ASAN
+        AND NOT INPUTNEXTADAPTERS_ENABLE_MSVC_ANALYZE)
+    install(FILES "$<TARGET_PDB_FILE:InputNextFallout3>"
+        DESTINATION symbols
+        COMPONENT Fallout3Symbols
+    )
+endif()
+
 install(TARGETS InputNextFallout3
     RUNTIME DESTINATION "Data/FOSE/Plugins"
     COMPONENT Fallout3Adapter

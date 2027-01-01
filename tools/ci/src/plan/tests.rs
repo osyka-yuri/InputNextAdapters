@@ -410,7 +410,7 @@ fn matrix_for_product_skyrim_le_selects_exact_closure() {
 #[test]
 fn matrix_for_product_foundation_selects_exact_closure() {
     let foundation_deep = matrix_for_product(Product::Foundation, true);
-    assert_eq!(foundation_deep.include.len(), 35);
+    assert_eq!(foundation_deep.include.len(), 39);
     let full = matrix_for_changes(None, true);
     assert_eq!(
         foundation_deep
@@ -435,6 +435,13 @@ fn matrix_for_product_foundation_selects_exact_closure() {
             Check::Tests,
             "build",
         ),
+        (
+            Product::Fallout3,
+            Architecture::X86,
+            Check::NativeQuality,
+            "quality",
+        ),
+        (Product::Fallout3, Architecture::X86, Check::Tests, "build"),
         (
             Product::Fallout4,
             Architecture::X64,
@@ -532,8 +539,13 @@ fn release_adapters_use_x86_and_route_shared_fallout_changes() -> Result<()> {
         ),
         (
             Product::FalloutNewVegas,
-            "adapters/fallout_gamebryo/src/policy.cpp",
+            "adapters/fallout_new_vegas/src/plugin.cpp",
             "fallout_new_vegas_plugin_package",
+        ),
+        (
+            Product::Fallout3,
+            "adapters/fallout3/src/plugin.cpp",
+            "fallout3_plugin_package",
         ),
     ] {
         let qualification = create_plan(
@@ -600,10 +612,14 @@ fn release_adapters_use_x86_and_route_shared_fallout_changes() -> Result<()> {
             );
         }
     }
-    assert!(
-        matrix_for_changes(Some(&["adapters/fallout3/src/plugin.cpp".to_owned()]), true)
-            .include
-            .is_empty()
+    let shared_fallout = matrix_for_changes(
+        Some(&["adapters/fallout_gamebryo/src/policy.cpp".to_owned()]),
+        true,
     );
+    assert_eq!(shared_fallout.include.len(), 8);
+    assert!(shared_fallout.include.iter().all(|row| {
+        matches!(row.product, Product::FalloutNewVegas | Product::Fallout3)
+            && row.architecture == Architecture::X86
+    }));
     Ok(())
 }

@@ -725,10 +725,13 @@ fn rejects_future_wrong_run_and_unknown_quality_diagnostic_names() -> Result<()>
 
 #[test]
 fn matrix_rows_cover_full_foundation_and_required_adapter_pairings() {
-    assert_eq!(required_rows(Product::Foundation).len(), 7);
+    assert_eq!(required_rows(Product::Foundation).len(), 8);
     assert_eq!(required_rows(Product::SkyrimSe).len(), 3);
     assert_eq!(required_rows(Product::SkyrimLe).len(), 3);
     assert_eq!(required_rows(Product::Fallout4).len(), 3);
+    assert_eq!(required_rows(Product::Oblivion).len(), 3);
+    assert_eq!(required_rows(Product::FalloutNewVegas).len(), 3);
+    assert_eq!(required_rows(Product::Fallout3).len(), 3);
 }
 
 #[test]

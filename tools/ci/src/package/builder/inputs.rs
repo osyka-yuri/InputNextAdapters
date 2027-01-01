@@ -155,6 +155,13 @@ fn validate_release_build_cache(product: Product, build_directory: &Path) -> Res
     );
     match product {
         Product::Foundation | Product::FalloutNewVegas => {}
+        Product::Fallout3 => ensure!(
+            values
+                .get("INPUTNEXT_FALLOUT3_BUILD_PLUGIN")
+                .map(|(_, value)| *value)
+                == Some("ON"),
+            "Fallout 3 release build must enable the native plugin"
+        ),
         Product::Oblivion => ensure!(
             values
                 .get("INPUTNEXT_OBLIVION_BUILD_PLUGIN")
@@ -253,6 +260,32 @@ mod tests {
         )?;
         assert!(validate_native_package_report(output, key, &source, &required).is_err());
         Ok(())
+    }
+
+    #[test]
+    fn fallout3_release_requires_its_own_native_plugin() -> Result<()> {
+        let temporary = tempfile::tempdir()?;
+        let cache = temporary.path().join("CMakeCache.txt");
+        let base = "CMAKE_BUILD_TYPE:STRING=Release\n\
+                    INPUTNEXTADAPTERS_RELEASE_BUILD:BOOL=ON\n\
+                    INPUTNEXTADAPTERS_PRODUCTION:BOOL=ON\n";
+        for marker in [
+            "",
+            "INPUTNEXT_FALLOUT4_BUILD_PLUGIN:BOOL=ON",
+            "INPUTNEXT_FALLOUT3_BUILD_PLUGIN:BOOL=OFF",
+        ] {
+            fs::write(&cache, format!("{base}{marker}\n"))?;
+            assert!(
+                validate_release_build_cache(Product::Fallout3, temporary.path())
+                    .is_err_and(|error| error.to_string().contains("Fallout 3")),
+                "unexpected validation result for marker {marker:?}"
+            );
+        }
+        fs::write(
+            &cache,
+            format!("{base}INPUTNEXT_FALLOUT3_BUILD_PLUGIN:BOOL=ON\n"),
+        )?;
+        validate_release_build_cache(Product::Fallout3, temporary.path())
     }
 
     #[test]

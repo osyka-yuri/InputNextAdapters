@@ -35,7 +35,10 @@ struct MsfLayout {
 }
 
 pub(crate) const fn has_paired_symbols(product: Product) -> bool {
-    matches!(product, Product::Oblivion | Product::FalloutNewVegas)
+    matches!(
+        product,
+        Product::Oblivion | Product::FalloutNewVegas | Product::Fallout3
+    )
 }
 
 pub(crate) fn verify_match(

@@ -149,6 +149,10 @@ pub(super) fn verify_source_package_consumer(
             "INPUTNEXT_OBLIVION_BUILD_PLUGIN:BOOL=ON",
             "INPUTNEXT_OBLIVION_BUILD_TESTS:BOOL=OFF",
         ),
+        Product::Fallout3 => adapter_source_arguments(
+            "INPUTNEXT_FALLOUT3_BUILD_PLUGIN:BOOL=ON",
+            "INPUTNEXT_FALLOUT3_BUILD_TESTS:BOOL=OFF",
+        ),
         Product::FalloutNewVegas => vec![
             "-DINPUTNEXT_FALLOUT_NEW_VEGAS_BUILD_TESTS:BOOL=OFF".to_owned(),
             "-DINPUTNEXTADAPTERS_PRODUCTION:BOOL=ON".to_owned(),

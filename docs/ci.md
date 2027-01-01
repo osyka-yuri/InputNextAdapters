@@ -31,6 +31,7 @@ Each product keeps its own CMake version and changelog:
 | Skyrim SE/AE | `skyrim-se/vX.Y.Z` | [Skyrim SE](../adapters/skyrim_se/CHANGELOG.md) |
 | Skyrim Classic/LE | `skyrim-le/vX.Y.Z` | [Skyrim LE](../adapters/skyrim_le/CHANGELOG.md) |
 | Fallout 4 | `fallout4/vX.Y.Z` | [Fallout 4](../adapters/fallout4/CHANGELOG.md) |
+| Fallout 3 | `fallout3/vX.Y.Z` | [Fallout 3](../adapters/fallout3/CHANGELOG.md) |
 | Fallout New Vegas | `fallout-new-vegas/vX.Y.Z` | [New Vegas](../adapters/fallout_new_vegas/CHANGELOG.md) |
 | Oblivion Classic | `oblivion/vX.Y.Z` | [Oblivion](../adapters/oblivion/CHANGELOG.md) |
 
