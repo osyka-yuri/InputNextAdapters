@@ -1,14 +1,43 @@
 # InputNext for Fallout 3
 
-Native x86 FOSE plugin connecting `Fallout3.exe` 1.7.0.3 to the shared `fallout_gamebryo` effect policy, worker, and `inputnext_runtime.dll`.
+Adds HD haptics, adaptive triggers and light bar feedback to Fallout 3 on Windows. Connect a DualSense or DualSense Edge over USB for these features. The plugin falls back to classic rumble when HD haptics are unavailable.
 
 ## Supported runtime
 
-- Windows x86 `Fallout3.exe` 1.7.0.3 and FOSE 1.3 beta 2.
-- Standalone DLL with the MSVC C++ runtime linked statically (`/MT`).
-- Built-in baked `fallout3.audiohaptics` bank (25 profiles from `Fallout - Sound.bsa`, with optional `InputNextFallout3.audiohaptics` override next to the INI).
+- `Fallout3.exe` 1.7.0.3 and [FOSE 1.3 beta 2](https://fose.silverlock.org/).
+- [InputNext 1.7.0 for Windows x86](https://github.com/osyka-yuri/InputNext/releases/tag/v1.7.0). Use the x86 archive even on 64-bit Windows.
 
-The build uses the official FOSE 1.3 beta 2 SDK and pins its archive and API headers by SHA-256. [FOSE downloads](https://fose.silverlock.org/)
+## Installation and check
+
+1. Close the game and install FOSE. Back up any existing files you plan to replace.
+2. From `bin/` in `InputNext-1.7.0-windows-x86.zip`, copy `xinput1_3.dll`, `xinput1_4.dll`, `xinput9_1_0.dll`, `inputnext_runtime.dll`, `GameInputRedist.dll`, `GameInputRawInputProxy.exe` and `inputnext-delivery.exe` beside `Fallout3.exe`.
+3. Extract `InputNextFallout3-0.1.0-windows-x86.zip` into the game directory. Check that `Data/FOSE/Plugins/` contains `InputNextFallout3.dll`, `InputNextFallout3.ini` and `InputNextFallout3.reference.ini`.
+4. Start Fallout 3 through FOSE. Check `Data/FOSE/Plugins/InputNextFallout3.log` for `loaded through FOSE 1.3 beta 2` and the hook installation status.
+
+Edit `InputNextFallout3.ini` while the game is closed. Set `ControllerSlot` to the controller you use. Adjust `BodyScale` and `TriggerScale` independently in `[Effects]`. The reference INI lists the individual profiles.
+
+## Touchpad and gyro aiming
+
+By default, click the left half of the touchpad to wait (Back) or the right half to pause (Start). A click without a detectable finger position sends Back. If Steam Input replaces the physical controller, disable Steam Input for this game.
+
+Gyro aiming is off by default. Keep `AllowKeyboardMouseWithGamepad=true` in the adapter's `[General]` section and make sure `inputnext-delivery.exe` is next to `inputnext_runtime.dll`. To aim while holding L2 at least halfway, add or update this section in `inputnext.toml` beside `Fallout3.exe`. Keep your other settings and restart the game.
+
+```toml
+[input.gyro]
+enabled = true
+activation = "left_trigger"
+threshold = 0.5
+```
+
+Load a save and move with the left stick. Hold L2 and tilt the controller to turn the camera. Moving the right stick outside its deadzone takes priority. Release L2 while walking to check that movement continues. A new key press, mouse click or wheel movement can still switch input modes.
+
+Set `AllowKeyboardMouseWithGamepad=false` to restore the game's original input behavior. This also disables the adapter's gyro camera support.
+
+## Controller feedback
+
+The plugin includes 25 haptic profiles based on sounds from `Fallout - Sound.bsa`. Place a custom `InputNextFallout3.audiohaptics` bank beside the INI to override matching profiles.
+
+With `[LED] Enabled=true` and `[LED] StealthEnabled=true`, the lightbar tracks detection while crouched in gameplay (blue for Hidden, violet shades for Caution/Detected, magenta for Danger). Set `[Logging] Diagnostics=true` in `Data/FOSE/Plugins/InputNextFallout3.ini` to record live-verification probes (`isAiming`, `bhkCharacterController` state, `AnimAction`, `Actor::Attack` / ammo spend, `ActorHitData` flags, and `player detection` transitions).
 
 ## Native hooks
 
@@ -27,24 +56,9 @@ All hooks are byte-verified `rel32` call-site patches inside `Fallout3.exe` 1.7.
 - `OSInputGlobals::Update` (`0x006198AE`, `0x006E2519`, `0x006E2558`, `0x006E444D`, `0x006E49F8`, optional via `[General] AllowKeyboardMouseWithGamepad=true` when `[General] Enabled=true`) — byte-verified `rel32` call-site wrapper that watches DirectInput keyboard/mouse and XInput state and toggles Fallout 3's native `InterfaceManager::SetDisable360Controller` (`0x00621870`) on input transitions while keeping `using_gamepad` (`0x011795C0`) synchronized on the same frame. Because Fallout 3 branches on `0x01075B28` / `0x01075CAC` (`0x00477B00`) across gameplay, movement, menus, Pip-Boy, terminals, lockpicking, and cursor control, switching the native flag keeps WASD, `Tab` open/close, mouse cursor/clicks, console `~`, `Escape`, and gamepad prompts working natively. Controller activity above the deadzone can re-enable a controller disabled in the in-game menu.
 - `Player look` (`0x0077BFE8`, with the same input option) — selects the native mouse axes during gyro aiming when the right stick is inside its deadzone. The selector leaves the global input mode unchanged.
 
-With `[LED] Enabled=true` and `[LED] StealthEnabled=true`, the lightbar tracks detection while crouched in gameplay (blue for Hidden, violet shades for Caution/Detected, magenta for Danger). Set `[Logging] Diagnostics=true` in `Data/FOSE/Plugins/InputNextFallout3.ini` to record live-verification probes (`isAiming`, `bhkCharacterController` state, `AnimAction`, `Actor::Attack` / ammo spend, `ActorHitData` flags, and `player detection` transitions).
-
-## Touchpad and gyro aiming
-
-Use a USB DualSense or DualSense Edge with a compatible x86 InputNext runtime. By default, clicking the left half sends View/Back and the right half sends Menu/Start. A click without a contact position sends View/Back.
-
-For gyro aiming, install `inputnext-delivery.exe` next to `inputnext_runtime.dll`, enable `[input.gyro]` in `inputnext.toml` and keep `AllowKeyboardMouseWithGamepad=true`. Use an x86 runtime supporting the Core v1 gyro query. InputNext applies the profile's physical activation control and threshold (L2 at 50% by default), including live profile changes.
-
-While gyro aiming is active, relative movement controls the camera without switching off the gamepad. Fallout 3 combines these deltas with physical mouse movement. After gyro motion, the next input poll can include movement buffered before release. A new key press, mouse click or wheel movement can still switch modes. With an older runtime or an unavailable player look hook, ordinary keyboard/mouse switching remains available.
-
-## Installation and check
-
-1. Install FOSE 1.3 beta 2 for `Fallout3.exe` 1.7.0.3 and the x86 `InputNext` runtime (`inputnext_runtime.dll` and companion files) in the Fallout 3 root directory.
-2. Copy `InputNextFallout3.dll`, `InputNextFallout3.ini`, and `InputNextFallout3.reference.ini` to `Fallout 3/Data/FOSE/Plugins/`.
-3. Start Fallout 3 through FOSE.
-4. Check `Data/FOSE/Plugins/InputNextFallout3.log` for `loaded through FOSE 1.3 beta 2` and hook installation status.
-
 ## Build and test
+
+The standalone DLL links the MSVC runtime statically. The build verifies the FOSE SDK archive and API headers by SHA-256.
 
 Use an x86 Visual Studio Developer PowerShell with CMake 4.4.4 or newer. Use `INPUTNEXT_FALLOUT3_FOSE_ARCHIVE` to supply a local copy of the pinned archive.
 
