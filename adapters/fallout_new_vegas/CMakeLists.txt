@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 4.4.4)
-project(InputNextFalloutNewVegas VERSION 0.1.0 LANGUAGES CXX)
+project(InputNextFalloutNewVegas VERSION 0.2.0 LANGUAGES CXX)
 
 option(INPUTNEXT_FALLOUT_NEW_VEGAS_BUILD_TESTS "Build the New Vegas adapter tests" "${PROJECT_IS_TOP_LEVEL}")
 

@@ -3,7 +3,7 @@
 
 namespace {
 constexpr const char* plugin_name = "InputNextFalloutNewVegas";
-constexpr unsigned int plugin_version = 1;
+constexpr unsigned int plugin_version = 2;
 
 bool compatible(const NVSEInterface* nvse) noexcept {
     return nvse != nullptr && nvse->nvseVersion >= PACKED_NVSE_VERSION && nvse->isEditor == 0 &&

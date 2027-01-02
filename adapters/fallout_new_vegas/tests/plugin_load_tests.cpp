@@ -288,6 +288,7 @@ void verify_plugin_compatibility(Query query, Load load, NVSEInterface& extender
     require(query(&extender, &info), "New Vegas 1.4.0.525 with xNVSE 6.4.9 must pass Query");
     require(info.name != nullptr && std::string_view{info.name} == "InputNextFalloutNewVegas",
         "Plugin metadata must name the adapter");
+    require(info.version == 2U, "New Vegas 0.2.0 must report plugin version 2 to xNVSE");
     extender.nvseVersion = MAKE_NEW_VEGAS_VERSION(6U, 4U, 8U);
     require(!query(&extender, &info) && !load(&extender),
         "xNVSE older than the supported 6.4.9 SDK must be rejected before startup");

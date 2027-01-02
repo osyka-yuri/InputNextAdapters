@@ -1,12 +1,12 @@
 # InputNextFalloutNewVegas
 
-Controller feedback for Fallout New Vegas `1.4.0.525` on Windows x86. The plugin uses xNVSE 6.4.9, ShowOff 1.84, and the InputNext x86 XInput runtime. A DualSense or DualSense Edge connected over USB can use HD haptics, adaptive triggers, and the light bar. The plugin uses classic rumble when HD output is unavailable.
+Controller feedback for Fallout New Vegas `1.4.0.525` on Windows x86. The plugin uses xNVSE 6.4.9, ShowOff 1.84, and the [InputNext 1.7.0 x86 XInput bundle](https://github.com/osyka-yuri/InputNext/releases/tag/v1.7.0). A DualSense or DualSense Edge connected over USB can use HD haptics, adaptive triggers, and the light bar. The plugin uses classic rumble when HD output is unavailable.
 
 ## Installation
 
 1. Install [xNVSE 6.4.9](https://github.com/xNVSE/NVSE/releases/tag/6.4.9) and [ShowOff 1.84](https://github.com/Demorome/ShowOff-NVSE/releases/tag/1.84) in the game directory.
-2. Copy the x86 XInput bundle's `xinput1_3.dll`, `xinput1_4.dll`, `xinput9_1_0.dll`, `inputnext_runtime.dll`, `GameInputRedist.dll`, `GameInputRawInputProxy.exe`, and `inputnext-delivery.exe` beside `FalloutNV.exe`. Start the game through xNVSE and check the controller's buttons and sticks.
-3. Close the game. Extract the adapter archive to the game directory. `InputNextFalloutNewVegas.dll` and its INI belong in `Data/NVSE/Plugins`. Select one effect plugin for the same controller slot. Move the legacy `xnext_falloutnv_adapter.dll` out of that folder if it is installed.
+2. From `bin/` in `InputNext-1.7.0-windows-x86.zip`, copy `xinput1_3.dll`, `xinput1_4.dll`, `xinput9_1_0.dll`, `inputnext_runtime.dll`, `GameInputRedist.dll`, `GameInputRawInputProxy.exe`, and `inputnext-delivery.exe` beside `FalloutNV.exe`. Start the game through xNVSE and check the controller's buttons and sticks.
+3. Close the game. If you are upgrading, back up `InputNextFalloutNewVegas.ini` first. Extract `InputNextFalloutNewVegas-0.2.0-windows-x86.zip` to the game directory. `InputNextFalloutNewVegas.dll` and its INI belong in `Data/NVSE/Plugins`. Select one effect plugin for the same controller slot. Move the legacy `xnext_falloutnv_adapter.dll` out of that folder if it is installed.
 4. Restart the game. `InputNextFalloutNewVegas.log` reports configuration errors, runtime ABI checks, and event registration. Enable `Diagnostics` under `[Logging]` for delivery and game-signal details.
 
 For the Steam PCR edition (`Fallout New Vegas enplczru`), launch `nvse_loader.exe -appid 22490` from the game directory.
@@ -15,9 +15,9 @@ Edit `InputNextFalloutNewVegas.ini` with the game closed. Set `ControllerSlot` t
 
 ## Touchpad and gyro aiming
 
-Use a matching x86 InputNext bundle with USB DualSense Edge support and the Core v1 gyro query. By default, a mechanical click on the left sends Back (Wait) and a click on the right sends Start (Pause). A click with no usable finger position sends Back. If Steam Input replaces the physical controller, disable Steam Input for this game.
+With a DualSense or DualSense Edge connected over USB, click the left half of the touchpad for Back (Wait) or the right half for Start (Pause). These defaults work without a profile. A click with no usable finger position sends Back. If Steam Input replaces the physical controller, disable Steam Input for this game.
 
-Keep `AllowKeyboardMouseWithGamepad=true` in `[General]` (the default). To aim while holding L2 at least halfway, add this section to `inputnext.toml` beside `FalloutNV.exe` and keep your existing effect settings.
+Keep `AllowKeyboardMouseWithGamepad=true` in `[General]` (the default). Gyro aiming is off by default and requires `inputnext-delivery.exe`. To aim while holding L2 at least halfway, add or update this section in `inputnext.toml` beside `FalloutNV.exe`. Keep your other settings and restart the game.
 
 ```toml
 [input.gyro]
